@@ -27,6 +27,7 @@ const OPT_MEMO ulong 0
 const OPT_FAULT ulong 1
 const OPT_HAS_HDR_IN ulong 2
 const OPT_CLUSTER ulong 3
+const OPT_TOO_LARGE ulong 4
 
 text t_srv_200 "HTTP/1.1 200 OK"
 text t_srv_400 "HTTP/1.1 400 Bad Request"
@@ -34,6 +35,7 @@ text t_srv_403 "HTTP/1.1 403 Forbidden"
 text t_srv_404 "HTTP/1.1 404 Not Found"
 text t_srv_405 "HTTP/1.1 405 Method Not Allowed"
 text t_srv_409 "HTTP/1.1 409 Conflict"
+text t_srv_413 "HTTP/1.1 413 Payload Too Large"
 text t_srv_ct_json "Content-Type: application/json"
 text t_srv_cc_no "Cache-Control: no-store"
 text t_srv_conn_cl "Connection: close"
@@ -65,6 +67,7 @@ text t_health_body "{\"ok\":true,\"engine\":\"omega-lambda\",\"lang\":\"pure-om2
 text t_404_body "{\"ok\":false,\"error\":\"not_found\"}\n"
 text t_405_body "{\"ok\":false,\"error\":\"method_not_allowed\"}\n"
 text t_empty_err "{\"ok\":false,\"error\":\"empty_source\"}\n"
+text t_413_body "{\"ok\":false,\"blocked\":true,\"error\":\"payload_too_large\"}\n"
 
 text t_j_ok_t "{\"ok\":true,\"blocked\":false"
 text t_j_ok_f "{\"ok\":false,\"blocked\":true"
@@ -80,7 +83,9 @@ text t_j_tus ",\"total_us\":"
 text t_j_mkey ",\"memo_key_sha256\":\""
 text t_j_osha "\",\"output_sha256\":\""
 text t_j_proof "\",\"proof_sha256\":\""
-text t_j_sout "\",\"stdout\":\""
+text t_j_tr "\",\"stdout_truncated\":"
+text t_j_drp ",\"stdout_dropped_bytes\":"
+text t_j_sout ",\"stdout\":\""
 text t_j_serr "\",\"stderr\":\""
 text t_j_cerr "\",\"compile_stderr\":\""
 text t_j_end "\"}\n"
@@ -504,10 +509,13 @@ fn decode_jstr_to_src off ulong hi ulong to void
       end
     end
     cur = get lam_srcl 0
-    if lt cur LAM_SRC_CAP
-      put lam_src cur b
-      put lam_srcl 0 add cur ulong 1
+    if ge cur LAM_SRC_CAP
+      put srv_opt OPT_TOO_LARGE ulong 1
+      put lam_srcl 0 ulong 0
+      ret
     end
+    put lam_src cur b
+    put lam_srcl 0 add cur ulong 1
   end
 end
 
@@ -548,10 +556,13 @@ fn decode_jstr_to_in off ulong hi ulong to void
       end
     end
     cur = get lam_inl 0
-    if lt cur LAM_IN_CAP
-      put lam_in cur b
-      put lam_inl 0 add cur ulong 1
+    if ge cur LAM_IN_CAP
+      put srv_opt OPT_TOO_LARGE ulong 1
+      put lam_inl 0 ulong 0
+      ret
     end
+    put lam_in cur b
+    put lam_inl 0 add cur ulong 1
   end
 end
 
@@ -606,23 +617,29 @@ fn parse_raw_body boff ulong hi ulong to void
     src_hi = dpos
     if eq get srv_opt OPT_HAS_HDR_IN ulong 0
       k = add dpos len t_delim
+      if gt sub hi k LAM_IN_CAP
+        put srv_opt OPT_TOO_LARGE ulong 1
+        put lam_inl 0 ulong 0
+        ret
+      end
       while lt k hi bound 16384
         cur = get lam_inl 0
-        if lt cur LAM_IN_CAP
-          put lam_in cur get srv_req k
-          put lam_inl 0 add cur ulong 1
-        end
+        put lam_in cur get srv_req k
+        put lam_inl 0 add cur ulong 1
         k = add k ulong 1
       end
     end
   end
+  if gt sub src_hi boff LAM_SRC_CAP
+    put srv_opt OPT_TOO_LARGE ulong 1
+    put lam_srcl 0 ulong 0
+    ret
+  end
   i = boff
   while lt i src_hi bound 16384
     cur = get lam_srcl 0
-    if lt cur LAM_SRC_CAP
-      put lam_src cur get srv_req i
-      put lam_srcl 0 add cur ulong 1
-    end
+    put lam_src cur get srv_req i
+    put lam_srcl 0 add cur ulong 1
     i = add i ulong 1
   end
 end
@@ -689,6 +706,14 @@ fn render_invoke_json blocked bool to void
   sr_hex_osha
   sr_txt t_j_proof
   sr_hex_proof
+  sr_txt t_j_tr
+  if ne get lam_st MS_ROUT_TR ulong 0
+    sr_txt t_s_true
+  else
+    sr_txt t_s_false
+  end
+  sr_txt t_j_drp
+  sr_u64 get lam_st MS_ROUT_DROP
   sr_txt t_j_sout
   sr_j_rout
   sr_txt t_j_serr
@@ -867,7 +892,11 @@ fn send_json fd int scode ulong to void
           if eq scode ulong 409
             shd_txt t_srv_409
           else
-            shd_txt t_srv_200
+            if eq scode ulong 413
+              shd_txt t_srv_413
+            else
+              shd_txt t_srv_200
+            end
           end
         end
       end
@@ -890,6 +919,7 @@ end
 
 fn read_http_req fd int to bool
   put srv_reql 0 ulong 0
+  put srv_opt OPT_TOO_LARGE ulong 0
   dl = add long monons SRV_IO_TMO
   hend = ulong 0
   need = ulong 0
@@ -900,10 +930,11 @@ fn read_http_req fd int to bool
       if gt h ulong 0
         hend = h
         cl = parse_cl hend
-        need = add hend cl
-        if gt need SRV_MAX_REQ
-          need = SRV_MAX_REQ
+        if or gt cl SRV_MAX_REQ gt add hend cl SRV_MAX_REQ
+          put srv_opt OPT_TOO_LARGE ulong 1
+          ret true
         end
+        need = add hend cl
         if ge n need
           ret true
         end
@@ -914,6 +945,9 @@ fn read_http_req fd int to bool
       end
     end
     if ge n SRV_MAX_REQ
+      if eq hend ulong 0
+        put srv_opt OPT_TOO_LARGE ulong 1
+      end
       ret gt hend ulong 0
     end
     left = sub dl long monons
@@ -954,7 +988,21 @@ end
 
 fn handle_post_invoke fd int is_bft bool hend ulong to void
   parse_lambda_hdrs hend
+  if ne get srv_opt OPT_TOO_LARGE ulong 0
+    put lam_st MS_BLOCKED add get lam_st MS_BLOCKED ulong 1
+    sr_reset
+    sr_txt t_413_body
+    send_json fd ulong 413
+    ret
+  end
   parse_req_body hend get srv_reql 0
+  if ne get srv_opt OPT_TOO_LARGE ulong 0
+    put lam_st MS_BLOCKED add get lam_st MS_BLOCKED ulong 1
+    sr_reset
+    sr_txt t_413_body
+    send_json fd ulong 413
+    ret
+  end
   if eq get lam_srcl 0 ulong 0
     sr_reset
     sr_txt t_empty_err

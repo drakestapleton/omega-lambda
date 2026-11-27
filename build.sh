@@ -34,9 +34,10 @@ compile_unit() {
   mv -f "${out_bin}.tmp" "$out_bin"
 }
 
-compile_unit bin/omega-lambdad om/lambda_core.om om/lambda_server.om
-compile_unit bin/lambda-gate   om/lambda_core.om om/lambda_gate.om
-compile_unit bin/lambda-bench  om/lambda_core.om om/lambda_bench.om
+compile_unit bin/omega-lambdad     om/lambda_core.om om/lambda_server.om
+compile_unit bin/lambda-gate       om/lambda_core.om om/lambda_gate.om
+compile_unit bin/lambda-bench      om/lambda_core.om om/lambda_bench.om
+compile_unit bin/lambda-threat-gate om/lambda_core.om om/lambda_threat_suite.om
 
-ls -lh bin/omega-lambdad bin/lambda-gate bin/lambda-bench
-sha256sum bin/omega-lambdad bin/lambda-gate bin/lambda-bench
+ls -lh bin/omega-lambdad bin/lambda-gate bin/lambda-bench bin/lambda-threat-gate
+sha256sum bin/omega-lambdad bin/lambda-gate bin/lambda-bench bin/lambda-threat-gate

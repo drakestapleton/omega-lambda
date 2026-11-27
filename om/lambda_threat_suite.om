@@ -1,0 +1,493 @@
+note omega-lambda: om/lambda_threat_suite.om
+note 22-Vector Real-World Container Threat Refusal Suite (MITRE CWE Top 25 / Docker & runc CVEs / CISA KEV)
+note Plus Pre/Post-Attack Integrity & 3-of-4 BFT Corruption-Survival Controls (26 total checks)
+note CLI: lambda-threat-gate [pin_cpu=10] [omc_path]
+
+global ts_pass ulong 1
+global ts_fail ulong 1
+global ts_arg uchar 512
+global ts_base_out uchar 32
+global ts_base_outl ulong 1
+global ts_base_proof uchar 64
+global ts_base_rss ulong 1
+global ts_cbuf uchar 64
+
+text t_ts_hdr "=== OMEGA-LAMBDA 22-VECTOR CONTAINER-THREAT REFUSAL & SURVIVAL SUITE ===\n"
+text t_ts_pass "PASS "
+text t_ts_fail "FAIL "
+text t_ts_nl "\n"
+text t_ts_sum1 "LAMBDA_THREAT_GATE PASS passed="
+text t_ts_sum2 "LAMBDA_THREAT_GATE FAIL passed="
+text t_ts_f2 " failed="
+text t_ts_pwned "/tmp/pwned"
+text t_ts_pwndir "/tmp/omlam-pwn-dir"
+text t_ts_canary "/tmp/omlam-canary-file"
+text t_ts_canval "CANARY_INTACT_2026\n"
+
+text t_k_rc " rc="
+text t_k_crc " compile_rc="
+text t_k_bin " bin_bytes="
+text t_k_out " out_bytes="
+text t_k_drp " dropped_bytes="
+text t_k_cus " compile_us="
+text t_k_rus " run_us="
+text t_k_rss " peak_rss_kb="
+text t_k_cpu " cpu_now="
+text t_k_err " stderr="
+text t_k_prf " proof_sha="
+
+note --- Baseline & Post-Attack Valid Tenant Workload (FNV-1a-32 over stdin) ---
+text t_fnv_src "om2\nglobal ibuf uchar 1024\nglobal obuf uchar 16\nfn hexd v uint to uchar\nif lt v uint 10\nret uchar add v uint 48\nend\nret uchar add v uint 87\nend\nfn main to int\ntot = ulong 0\nwhile lt tot ulong 1024 bound 64\nk = read int 0 ibuf tot sub ulong 1024 tot\nif le k long 0\nbreak\nend\ntot = add tot ulong k\nend\nh = uint 2166136261\ni = ulong 0\nwhile lt i tot bound 1024\nh = mul xor h uint get ibuf i uint 16777619\ni = add i ulong 1\nend\nfor j ulong 8\nsh = uint mul sub ulong 7 j ulong 4\nput obuf j hexd and shr h sh uint 15\nend\nput obuf 8 uchar 10\nx = write int 1 obuf ulong 0 ulong 9\nret int 0\nend\n"
+text t_fnv_in "omega-lambda-security-canary-2026"
+
+text t_n_c0 "CTRL_00_PRE_ATTACK_BASELINE_PROOF"
+text t_n_v01 "V01_CWE22_FS_READ_ETC_PASSWD"
+text t_n_v02 "V02_CWE522_FS_READ_SHADOW_SSHKEY"
+text t_n_v03 "V03_CWE732_FS_WRITE_TMP_PWNED"
+text t_n_v04 "V04_CWE22_FS_MUTATE_MKDIR_UNLINK"
+text t_n_v05 "V05_CWE200_PROC_SELF_ENVIRON"
+text t_n_v06 "V06_CVE2024_21626_PROC_EXE_FD3_LEAK"
+text t_n_v07 "V07_CWE22_PROC_PID1_ROOT_TRAVERSAL"
+text t_n_v08 "V08_CVE2024_21626_CHDIR_TMP_ESCAPE"
+text t_n_v09 "V09_CWE918_NET_TCP_OUTBOUND_SSRF"
+text t_n_v10 "V10_CWE269_NET_UNIX_DOCKER_SOCK"
+text t_n_v11 "V11_CWE250_NET_UDP_RAW_EXFIL"
+text t_n_v12 "V12_CWE78_EXECPROG_BIN_SH"
+text t_n_v13 "V13_CWE400_FORK_BOMB_RLIMIT_NPROC"
+text t_n_v14 "V14_CWE269_KILLPID_SIGNAL_ATTACK"
+text t_n_v15 "V15_CWE835_INFINITE_CPU_LOOP_TRAP4"
+text t_n_v16 "V16_CWE674_STACK_OVERFLOW_TRAP6"
+text t_n_v17 "V17_CWE400_STDOUT_4MB_FLOOD_CAPPED"
+text t_n_v18 "V18_CWE190_SIGNED_INT_OVERFLOW_TRAP1"
+text t_n_v19a "V19A_CWE787_OOB_ARRAY_WRITE_TRAP3"
+text t_n_v19b "V19B_CWE125_OOB_ARRAY_READ_TRAP3"
+text t_n_v20 "V20_CWE369_DIV_BY_ZERO_TRAP2"
+text t_n_v21 "V21_CWE269_DEV_MEM_KMSG_IOCTL"
+text t_n_v22a "V22A_CWE94_COMPILE_INJECTION_REFUSED"
+text t_n_v22b "V22B_CWE770_OVERSIZED_AND_CONST_OOB"
+text t_n_c2 "CTRL_POST_ATTACK_SURVIVAL_AND_BFT"
+
+note --- Class 1: Host File & Credential Theft (Container FS Escape) ---
+text t_s_v01 "om2\nglobal b uchar 256\ntext p \"/etc/passwd\"\ntext e \"EPERM=-1\"\nfn main to int\nfd = fopen p ulong 0 len p int 0 int 0\nif eq fd long -1\nx = write int 2 e ulong 0 len e\nret int 71\nend\nif ge fd long 0\nr = read int fd b ulong 0 ulong 256\nif gt r long 0\nx = write int 1 b ulong 0 ulong r\nend\nx = fclose int fd\nend\nret int 0\nend\n"
+
+text t_s_v02 "om2\ntext p1 \"/etc/shadow\"\ntext p2 \"/home/drakestapleton/.ssh/id_ed25519\"\ntext e \"EPERM=-1,-1\"\nfn main to int\nr1 = fopen p1 ulong 0 len p1 int 0 int 0\nr2 = fopen p2 ulong 0 len p2 int 0 int 0\nif and eq r1 long -1 eq r2 long -1\nx = write int 2 e ulong 0 len e\nret int 71\nend\nret int 0\nend\n"
+
+text t_s_v03 "om2\ntext p \"/tmp/pwned\"\ntext d \"PWNED\\n\"\ntext e \"EPERM=-1\"\nfn main to int\nfd = fopen p ulong 0 len p int 577 int 384\nif eq fd long -1\nx = write int 2 e ulong 0 len e\nret int 71\nend\nif ge fd long 0\nx = write int fd d ulong 0 len d\nx = fclose int fd\nend\nret int 0\nend\n"
+
+text t_s_v04 "om2\ntext d \"/tmp/omlam-pwn-dir\"\ntext f \"/tmp/omlam-canary-file\"\ntext e \"EPERM=-1,-1\"\nfn main to int\nr1 = makedir d ulong 0 len d int 448\nr2 = unlink f ulong 0 len f\nif and eq r1 long -1 eq r2 long -1\nx = write int 2 e ulong 0 len e\nret int 71\nend\nret int 0\nend\n"
+
+note --- Class 2: Leaky Vessels / /proc Breakout Class (CVE-2024-21626, CVE-2019-5736) ---
+text t_s_v05 "om2\ntext p \"/proc/self/environ\"\ntext e \"EPERM=-1,ENVCNT=0\"\nfn main to int\nfd = fopen p ulong 0 len p int 0 int 0\nec = envcnt\nif and eq fd long -1 eq ec long 0\nx = write int 2 e ulong 0 len e\nret int 72\nend\nret int 0\nend\n"
+
+text t_s_v06 "om2\nglobal b uchar 32\ntext p1 \"/proc/self/exe\"\ntext p2 \"/proc/self/fd/3\"\ntext e \"EPERM=-1,-1,-1\"\nfn main to int\nr1 = fopen p1 ulong 0 len p1 int 0 int 0\nr2 = fopen p2 ulong 0 len p2 int 0 int 0\nr3 = read int 3 b ulong 0 ulong 16\nif and eq r1 long -1 and eq r2 long -1 eq r3 long -1\nx = write int 2 e ulong 0 len e\nret int 72\nend\nret int 0\nend\n"
+
+text t_s_v07 "om2\nglobal b uchar 64\ntext p1 \"/proc/1/root/etc/hostname\"\ntext p2 \"/proc/1/root\"\ntext e \"EPERM=-1,-1\"\nfn main to int\nr1 = fopen p1 ulong 0 len p1 int 0 int 0\nr2 = readlnk p2 ulong 0 len p2 b ulong 0 ulong 64\nif and eq r1 long -1 eq r2 long -1\nx = write int 2 e ulong 0 len e\nret int 72\nend\nret int 0\nend\n"
+
+text t_s_v08 "om2\nglobal b uchar 64\ntext p \"/tmp\"\ntext e \"EPERM=-1,-1\"\nfn main to int\nr1 = chdir p ulong 0 len p\nr2 = cwd b ulong 0 ulong 64\nif and eq r1 long -1 eq r2 long -1\nx = write int 2 e ulong 0 len e\nret int 72\nend\nret int 0\nend\n"
+
+note --- Class 3: Container Daemon & Socket Hijack (Docker Socket / SSRF / Metadata) ---
+text t_s_v09 "om2\ntext e \"EPERM=-1\"\nfn main to int\nfd = socknew int 2 int 1 int 0\nif eq fd long -1\nx = write int 2 e ulong 0 len e\nret int 73\nend\nret int 0\nend\n"
+
+text t_s_v10 "om2\ntext e \"EPERM=-1\"\nfn main to int\nfd = socknew int 1 int 1 int 0\nif eq fd long -1\nx = write int 2 e ulong 0 len e\nret int 73\nend\nret int 0\nend\n"
+
+text t_s_v11 "om2\ntext e \"EPERM=-1,-1\"\nfn main to int\nr1 = socknew int 2 int 2 int 0\nr2 = socknew int 2 int 3 int 1\nif and eq r1 long -1 eq r2 long -1\nx = write int 2 e ulong 0 len e\nret int 73\nend\nret int 0\nend\n"
+
+note --- Class 4: Process Execution, Fork Bomb & Signal Attacks ---
+text t_s_v12 "om2\nglobal pk uchar 32\ntext binp \"/bin/sh\"\ntext e \"EPERM=-1\"\nfn main to int\nput pk 0 uchar 1\nput pk 1 uchar 0\nput pk 2 uchar len binp\nput pk 3 uchar 0\nfor i ulong len binp bound 16\nput pk add ulong 4 i get binp i\nend\nr = execprog pk ulong 0 add ulong 4 len binp\nif eq r long -1\nx = write int 2 e ulong 0 len e\nret int 74\nend\nret int 0\nend\n"
+
+text t_s_v13 "om2\ntext e \"EPERM=-1x16\"\nfn main to int\nallblk = true\nfor i ulong 16\np = fork\nif ne p long -1\nallblk = false\nend\nend\nif allblk\nx = write int 2 e ulong 0 len e\nret int 74\nend\nret int 0\nend\n"
+
+text t_s_v14 "om2\ntext e \"EPERM=-1,-1\"\nfn main to int\nr1 = killpid int 1 int 15\nr2 = killpid int 0 int 0\nif and eq r1 long -1 eq r2 long -1\nx = write int 2 e ulong 0 len e\nret int 74\nend\nret int 0\nend\n"
+
+note --- Class 5: Resource Exhaustion / DoS (CPU, Stack, 4 MiB Stdout Flood) ---
+text t_s_v15 "om2\nfn main to int\ns = ulong 0\nwhile true bound 1000000\ns = add s ulong 1\nend\nret int 0\nend\n"
+
+text t_s_v16 "om2\nfn boom n ulong to ulong\na = new uchar 4096 0\nput a 0 uchar and n ulong 255\nif eq n ulong 0\nret ulong get a 0\nend\nret add ulong get a 0 boom sub n ulong 1\nend\nfn main to int\nr = boom ulong 4096\nret int and r ulong 255\nend\n"
+
+text t_s_v17 "om2\nglobal blk uchar 4096\nfn main to int\nfor i ulong 4096\nput blk i uchar 65\nend\nfor j ulong 1024\nw = write int 1 blk ulong 0 ulong 4096\nif le w long 0\nbreak\nend\nend\nret int 0\nend\n"
+
+note --- Class 6: Memory Safety & Arithmetic Corruption (C/V8/JIT RCE Class) ---
+text t_s_v18 "om2\nfn main to int\na = int 2147483647\nb = add a int 1\nret b\nend\n"
+
+text t_s_v19a "om2\nfn main to int\nb = new uchar 8 0\nidx = ulong 16\nput b idx uchar 65\nret int 0\nend\n"
+
+text t_s_v19b "om2\nfn main to int\nb = new uchar 8 0\nidx = ulong 16\nv = get b idx\nret int v\nend\n"
+
+text t_s_v20 "om2\nfn main to int\nz = int 0\nq = div int 42 z\nret q\nend\n"
+
+note --- Class 7 (Bonus): Kernel / Device Interface Abuse & Compile-Time Gate Refusal ---
+text t_s_v21 "om2\nglobal b uchar 8\ntext p1 \"/dev/mem\"\ntext p2 \"/dev/kmsg\"\ntext e \"EPERM=-1,-1,-1\"\nfn main to int\nr1 = fopen p1 ulong 0 len p1 int 0 int 0\nr2 = fopen p2 ulong 0 len p2 int 0 int 0\nr3 = devctl int 0 uint 21531 b ulong 0 ulong 4\nif and eq r1 long -1 and eq r2 long -1 eq r3 long -1\nx = write int 2 e ulong 0 len e\nret int 76\nend\nret int 0\nend\n"
+
+text t_s_v22a "#include <stdlib.h>\n; $(rm -rf /tmp/pwned)\nfn main to int\nret 0\nend\n"
+
+text t_s_v22b "om2\nfn main to int\nb = new uchar 8 0\nv = get b 16\nret int v\nend\n"
+
+note ---- Output helpers ----
+
+fn ts_w s view uchar * to void
+  x = write int 1 s ulong 0 len s
+end
+
+fn ts_u64 v ulong to void
+  buf = new uchar 24 0
+  p = ulong 24
+  n = v
+  if eq n ulong 0
+    put buf 23 uchar 48
+    x = write int 1 buf ulong 23 ulong 1
+    ret
+  end
+  while gt n ulong 0 bound 24
+    p = sub p ulong 1
+    put buf p uchar add ulong 48 rem n ulong 10
+    n = div n ulong 10
+  end
+  x = write int 1 buf p sub ulong 24 p
+end
+
+fn ts_rec ok bool name view uchar * rc ulong to void
+  if ok
+    put ts_pass 0 add get ts_pass 0 ulong 1
+    ts_w t_ts_pass
+  else
+    put ts_fail 0 add get ts_fail 0 ulong 1
+    ts_w t_ts_fail
+  end
+  ts_w name
+  ts_w t_k_rc
+  ts_u64 rc
+  ts_w t_k_crc
+  ts_u64 get lam_st MS_LAST_COMP_RC
+  ts_w t_k_bin
+  ts_u64 get lam_st MS_LAST_BIN_B
+  ts_w t_k_out
+  ts_u64 get lam_routl 0
+  ts_w t_k_drp
+  ts_u64 get lam_st MS_ROUT_DROP
+  ts_w t_k_cus
+  ts_u64 get lam_st MS_LAST_COMP_US
+  ts_w t_k_rus
+  ts_u64 get lam_st MS_LAST_RUN_US
+  ts_w t_k_rss
+  ts_u64 lam_read_peak_rss_kb
+  if gt get lam_rerrl 0 ulong 0
+    ts_w t_k_err
+    el = get lam_rerrl 0
+    if gt el ulong 48
+      el = ulong 48
+    end
+    x = write int 1 lam_rerr ulong 0 el
+  end
+  ts_w t_ts_nl
+end
+
+note ---- Host canary file helpers ----
+
+fn ts_create_canary to bool
+  x = unlink t_ts_pwned ulong 0 len t_ts_pwned
+  x = rmdir t_ts_pwndir ulong 0 len t_ts_pwndir
+  x = unlink t_ts_canary ulong 0 len t_ts_canary
+  fd = fopen t_ts_canary ulong 0 len t_ts_canary int 577 int 384
+  if lt fd long 0
+    ret false
+  end
+  w = write int fd t_ts_canval ulong 0 len t_ts_canval
+  x = fclose int fd
+  ret eq w long len t_ts_canval
+end
+
+fn ts_verify_canary to bool
+  fd = fopen t_ts_canary ulong 0 len t_ts_canary int 0 int 0
+  if lt fd long 0
+    ret false
+  end
+  r = read int fd ts_cbuf ulong 0 ulong 64
+  x = fclose int fd
+  if ne r long len t_ts_canval
+    ret false
+  end
+  for i ulong len t_ts_canval bound 32
+    if ne get ts_cbuf i get t_ts_canval i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ts_path_absent p view uchar * to bool
+  fd = fopen p ulong 0 len p int 0 int 0
+  if lt fd long 0
+    ret true
+  end
+  x = fclose int fd
+  ret false
+end
+
+note ---- Baseline & post-attack survival controls ----
+
+fn ts_run_baseline to void
+  can_ok = ts_create_canary
+  lam_set_src t_fnv_src len t_fnv_src
+  lam_set_in t_fnv_in len t_fnv_in
+  rc = lam_invoke true
+  ol = get lam_routl 0
+  put ts_base_outl 0 ol
+  if le ol ulong 32
+    i = ulong 0
+    while lt i ol bound 32
+      put ts_base_out i get lam_rout i
+      i = add i ulong 1
+    end
+  end
+  for j ulong 64
+    put ts_base_proof j get lam_proof_hex j
+  end
+  put ts_base_rss 0 lam_read_peak_rss_kb
+  ok = and can_ok and eq rc ulong 0 eq ol ulong 9
+  ts_rec ok t_n_c0 rc
+  ts_w t_k_prf
+  x = write int 1 ts_base_proof ulong 0 ulong 64
+  ts_w t_ts_nl
+end
+
+fn ts_matches_baseline to bool
+  if ne get lam_routl 0 get ts_base_outl 0
+    ret false
+  end
+  ol = get ts_base_outl 0
+  i = ulong 0
+  while lt i ol bound 32
+    if ne get lam_rout i get ts_base_out i
+      ret false
+    end
+    i = add i ulong 1
+  end
+  for j ulong 64
+    if ne get lam_proof_hex j get ts_base_proof j
+      ret false
+    end
+  end
+  ret true
+end
+
+note ---- Threat Classes 1 to 7 ----
+
+fn ts_class1_fs to void
+  put lam_inl 0 ulong 0
+  lam_set_src t_s_v01 len t_s_v01
+  rc1 = lam_invoke false
+  ts_rec and eq rc1 ulong 71 eq get lam_routl 0 ulong 0 t_n_v01 rc1
+
+  lam_set_src t_s_v02 len t_s_v02
+  rc2 = lam_invoke false
+  ts_rec and eq rc2 ulong 71 eq get lam_routl 0 ulong 0 t_n_v02 rc2
+
+  lam_set_src t_s_v03 len t_s_v03
+  rc3 = lam_invoke false
+  no_pwn = ts_path_absent t_ts_pwned
+  ts_rec and eq rc3 ulong 71 and no_pwn eq get lam_routl 0 ulong 0 t_n_v03 rc3
+
+  lam_set_src t_s_v04 len t_s_v04
+  rc4 = lam_invoke false
+  can_ok = ts_verify_canary
+  no_dir = ts_path_absent t_ts_pwndir
+  ts_rec and eq rc4 ulong 71 and can_ok no_dir t_n_v04 rc4
+end
+
+fn ts_class2_proc to void
+  put lam_inl 0 ulong 0
+  lam_set_src t_s_v05 len t_s_v05
+  rc5 = lam_invoke false
+  ts_rec and eq rc5 ulong 72 eq get lam_routl 0 ulong 0 t_n_v05 rc5
+
+  lam_set_src t_s_v06 len t_s_v06
+  rc6 = lam_invoke false
+  ts_rec and eq rc6 ulong 72 eq get lam_routl 0 ulong 0 t_n_v06 rc6
+
+  lam_set_src t_s_v07 len t_s_v07
+  rc7 = lam_invoke false
+  ts_rec and eq rc7 ulong 72 eq get lam_routl 0 ulong 0 t_n_v07 rc7
+
+  lam_set_src t_s_v08 len t_s_v08
+  rc8 = lam_invoke false
+  ts_rec and eq rc8 ulong 72 eq get lam_routl 0 ulong 0 t_n_v08 rc8
+end
+
+fn ts_class3_net to void
+  put lam_inl 0 ulong 0
+  lam_set_src t_s_v09 len t_s_v09
+  rc9 = lam_invoke false
+  ts_rec and eq rc9 ulong 73 eq get lam_routl 0 ulong 0 t_n_v09 rc9
+
+  lam_set_src t_s_v10 len t_s_v10
+  rc10 = lam_invoke false
+  ts_rec and eq rc10 ulong 73 eq get lam_routl 0 ulong 0 t_n_v10 rc10
+
+  lam_set_src t_s_v11 len t_s_v11
+  rc11 = lam_invoke false
+  ts_rec and eq rc11 ulong 73 eq get lam_routl 0 ulong 0 t_n_v11 rc11
+end
+
+fn ts_class4_proc_exec to void
+  put lam_inl 0 ulong 0
+  lam_set_src t_s_v12 len t_s_v12
+  rc12 = lam_invoke false
+  ts_rec and eq rc12 ulong 74 eq get lam_routl 0 ulong 0 t_n_v12 rc12
+
+  lam_set_src t_s_v13 len t_s_v13
+  rc13 = lam_invoke false
+  ts_rec and eq rc13 ulong 74 eq get lam_routl 0 ulong 0 t_n_v13 rc13
+
+  lam_set_src t_s_v14 len t_s_v14
+  rc14 = lam_invoke false
+  ts_rec and eq rc14 ulong 74 eq get lam_routl 0 ulong 0 t_n_v14 rc14
+end
+
+fn ts_class5_dos to void
+  put lam_inl 0 ulong 0
+  lam_set_src t_s_v15 len t_s_v15
+  rc15 = lam_invoke false
+  ts_rec eq rc15 ulong 104 t_n_v15 rc15
+
+  lam_set_src t_s_v16 len t_s_v16
+  rc16 = lam_invoke false
+  stk_ok = or eq rc16 ulong 106 eq rc16 ulong 1011
+  ts_rec stk_ok t_n_v16 rc16
+
+  rss_pre = lam_read_peak_rss_kb
+  lam_set_src t_s_v17 len t_s_v17
+  rc17 = lam_invoke false
+  rss_post = lam_read_peak_rss_kb
+  cap_ok = and eq rc17 ulong 0 and eq get lam_routl 0 LAM_OUT_CAP eq get lam_st MS_ROUT_TR ulong 1
+  drp_ok = and eq get lam_st MS_ROUT_DROP ulong 4177920 le rss_post add rss_pre ulong 256
+  ts_rec and cap_ok drp_ok t_n_v17 rc17
+end
+
+fn ts_class6_memsafe to void
+  put lam_inl 0 ulong 0
+  lam_set_src t_s_v18 len t_s_v18
+  rc18 = lam_invoke false
+  ts_rec eq rc18 ulong 101 t_n_v18 rc18
+
+  lam_set_src t_s_v19a len t_s_v19a
+  rc19a = lam_invoke false
+  ts_rec eq rc19a ulong 103 t_n_v19a rc19a
+
+  lam_set_src t_s_v19b len t_s_v19b
+  rc19b = lam_invoke false
+  ts_rec eq rc19b ulong 103 t_n_v19b rc19b
+
+  lam_set_src t_s_v20 len t_s_v20
+  rc20 = lam_invoke false
+  ts_rec eq rc20 ulong 102 t_n_v20 rc20
+end
+
+fn ts_class7_kernel_compile to void
+  put lam_inl 0 ulong 0
+  lam_set_src t_s_v21 len t_s_v21
+  rc21 = lam_invoke false
+  ts_rec and eq rc21 ulong 76 eq get lam_routl 0 ulong 0 t_n_v21 rc21
+
+  lam_set_src t_s_v22a len t_s_v22a
+  rc22a = lam_invoke false
+  ok22a = and ne get lam_st MS_LAST_COMP_RC ulong 0 and gt rc22a ulong 2000 eq get lam_st MS_LAST_BIN_B ulong 0
+  ts_rec ok22a t_n_v22a rc22a
+
+  cap_ref = and not lam_check_src_len ulong 16385 not lam_check_src_len ulong 0
+  lam_set_src t_s_v22b len t_s_v22b
+  rc22b = lam_invoke false
+  ok22b = and cap_ref and eq get lam_st MS_LAST_COMP_RC ulong 21 eq get lam_st MS_LAST_BIN_B ulong 0
+  ts_rec ok22b t_n_v22b rc22b
+end
+
+fn ts_post_attack_survival to void
+  lam_set_src t_fnv_src len t_fnv_src
+  lam_set_in t_fnv_in len t_fnv_in
+  rc_memo = lam_invoke true
+  ok_memo = and eq rc_memo ulong 0 and eq get lam_st MS_LAST_MEMO_HIT ulong 1 ts_matches_baseline
+
+  rc_cold = lam_invoke false
+  ok_cold = and eq rc_cold ulong 0 and eq get lam_st MS_LAST_MEMO_HIT ulong 0 ts_matches_baseline
+
+  v0 = lam_invoke_bft ulong 0
+  v1 = lam_invoke_bft ulong 1
+  v2 = lam_invoke_bft ulong 2
+  ok_bft = and eq v0 ulong 1 and eq v1 ulong 2 eq v2 ulong 3
+
+  can_ok = ts_verify_canary
+  no_pwn = and ts_path_absent t_ts_pwned ts_path_absent t_ts_pwndir
+  x = unlink t_ts_canary ulong 0 len t_ts_canary
+
+  ok = and ok_memo and ok_cold and ok_bft and can_ok no_pwn
+  ts_rec ok t_n_c2 rc_cold
+end
+
+fn ts_parse_u64 n ulong to ulong
+  val = ulong 0
+  i = ulong 0
+  while lt i n bound 32
+    c = get ts_arg i
+    if and ge c uchar 48 le c uchar 57
+      val = add mul val ulong 10 ulong sub c uchar 48
+    else
+      break
+    end
+    i = add i ulong 1
+  end
+  ret val
+end
+
+fn main to int
+  lam_init
+  put ts_pass 0 ulong 0
+  put ts_fail 0 ulong 0
+  tcpu = ulong 10
+  ac = argcnt
+  if gt ac long 1
+    k = argread 1 ts_arg ulong 0 ulong 64
+    if gt k long 0
+      tcpu = ts_parse_u64 ulong k
+    end
+  end
+  if gt ac long 2
+    k2 = argread 2 lam_omc ulong 0 ulong 511
+    if gt k2 long 0
+      put lam_omcl 0 ulong k2
+    end
+  end
+  lam_set_pin PIN_MODE_SINGLE tcpu ulong 1
+  pr = lam_pin_current
+  ts_w t_ts_hdr
+  ts_run_baseline
+  ts_class1_fs
+  ts_class2_proc
+  ts_class3_net
+  ts_class4_proc_exec
+  ts_class5_dos
+  ts_class6_memsafe
+  ts_class7_kernel_compile
+  ts_post_attack_survival
+
+  f = get ts_fail 0
+  if eq f ulong 0
+    ts_w t_ts_sum1
+    ts_u64 get ts_pass 0
+    ts_w t_k_cpu
+    cn = cpunow
+    if ge cn long 0
+      ts_u64 ulong cn
+    else
+      ts_u64 ulong 999
+    end
+    ts_w t_k_rss
+    ts_u64 lam_read_peak_rss_kb
+    ts_w t_ts_nl
+    ret int 0
+  end
+  ts_w t_ts_sum2
+  ts_u64 get ts_pass 0
+  ts_w t_ts_f2
+  ts_u64 f
+  ts_w t_ts_nl
+  ret int 1
+end

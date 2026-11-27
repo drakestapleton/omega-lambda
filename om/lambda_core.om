@@ -19,6 +19,7 @@ const LAM_ERR_CAP ulong 8192
 const LAM_MEMO_CAP ulong 64
 const LAM_MEMO_OUT_CAP ulong 4096
 const LAM_LAT_CAP ulong 256
+const LAM_DROP_CAP ulong 33554432
 
 const LAM_COMP_TMO long 4000000000
 const LAM_RUN_TMO long 2000000000
@@ -56,6 +57,7 @@ const MS_BFT_AGREE ulong 24
 const MS_BFT_QUAR ulong 25
 const MS_BFT_QMASK ulong 26
 const MS_BFT_US ulong 27
+const MS_ROUT_DROP ulong 28
 
 global lam_omc uchar 512
 global lam_omcl ulong 1
@@ -430,6 +432,9 @@ fn lam_memo_load slot ulong to void
   put lam_st MS_LAST_BIN_B get lam_m_binb slot
   put lam_st MS_LAST_COMP_US ulong 0
   put lam_st MS_LAST_RUN_US ulong 0
+  put lam_st MS_ROUT_TR ulong 0
+  put lam_st MS_RERR_TR ulong 0
+  put lam_st MS_ROUT_DROP ulong 0
   put lam_cerrl 0 ulong 0
   put lam_rerrl 0 ulong 0
   ol = get lam_m_olen slot
@@ -485,6 +490,10 @@ fn lam_memo_save rc ulong bin_b ulong cost_ns ulong to void
 end
 
 note ---- source / stdin setters ----
+
+fn lam_check_src_len n ulong to bool
+  ret and gt n ulong 0 le n LAM_SRC_CAP
+end
 
 fn lam_set_src src view uchar * n ulong to void
   lim = n
@@ -758,10 +767,12 @@ fn lam_drain_out_one fd int to bool
     if eq r long 0
       ret false
     end
-    if lt r long 0
-      if and ne r long -4 ne r long -11
-        ret false
-      end
+    if gt r long 0
+      put lam_st MS_ROUT_DROP add get lam_st MS_ROUT_DROP ulong r
+      ret true
+    end
+    if and ne r long -4 ne r long -11
+      ret false
     end
     ret true
   end
@@ -813,6 +824,7 @@ fn lam_drain_two outfd int errfd int dl long to bool
   put lam_rerrl 0 ulong 0
   put lam_st MS_ROUT_TR ulong 0
   put lam_st MS_RERR_TR ulong 0
+  put lam_st MS_ROUT_DROP ulong 0
   p = new uchar 16 0
   o_open = true
   e_open = true
@@ -847,6 +859,9 @@ fn lam_drain_two outfd int errfd int dl long to bool
     ro = or ulong get p 6 shl ulong get p 7 ulong 8
     if and o_open ne ro ulong 0
       o_open = lam_drain_out_one outfd
+      if gt get lam_st MS_ROUT_DROP LAM_DROP_CAP
+        ret false
+      end
     end
     re = or ulong get p 14 shl ulong get p 15 ulong 8
     if and e_open ne re ulong 0
@@ -859,7 +874,7 @@ end
 note ---- compile and execpure pipelines ----
 
 fn lam_write_src_tmp to bool
-  fd = fopen lam_tmp_om ulong 0 get lam_tmp_oml 0 int 577 int 384
+  fd = fopen lam_tmp_om ulong 0 get lam_tmp_oml 0 int 557249 int 384
   if lt fd long 0
     ret false
   end
@@ -881,6 +896,7 @@ fn lam_child_compile infd int outfd int ewfd int to void
   pr = lam_pin_current
   lam_set_rlim int 0 ulong 3
   lam_set_rlim int 1 ulong 4194304
+  lam_set_rlim int 4 ulong 0
   lam_set_rlim int 9 ulong 268435456
   x = dupfd infd int 0 int 0
   x = dupfd outfd int 1 int 0
@@ -928,11 +944,11 @@ fn lam_compile_tmp to ulong
   if not lam_write_src_tmp
     ret ulong 998
   end
-  infd = fopen lam_tmp_om ulong 0 get lam_tmp_oml 0 int 0 int 0
+  infd = fopen lam_tmp_om ulong 0 get lam_tmp_oml 0 int 557056 int 0
   if lt infd long 0
     ret ulong 998
   end
-  outfd = fopen lam_tmp_bin ulong 0 get lam_tmp_binl 0 int 577 int 448
+  outfd = fopen lam_tmp_bin ulong 0 get lam_tmp_binl 0 int 557249 int 448
   if lt outfd long 0
     x = fclose int infd
     ret ulong 998
@@ -967,7 +983,7 @@ end
 fn lam_make_stdin_fd to int
   inl = get lam_inl 0
   if eq inl ulong 0
-    nul = fopen t_lam_devnull ulong 0 len t_lam_devnull int 0 int 0
+    nul = fopen t_lam_devnull ulong 0 len t_lam_devnull int 524288 int 0
     if lt nul long 0
       ret int -1
     end
@@ -1153,6 +1169,9 @@ fn lam_invoke use_memo bool to ulong
   put lam_st MS_LAST_RUN_US ulong 0
   put lam_st MS_LAST_COMP_RC ulong 0
   put lam_st MS_LAST_RUN_RC ulong 0
+  put lam_st MS_ROUT_TR ulong 0
+  put lam_st MS_RERR_TR ulong 0
+  put lam_st MS_ROUT_DROP ulong 0
   lam_compute_memo_key
   if use_memo
     slot = lam_memo_find

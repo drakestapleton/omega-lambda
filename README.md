@@ -4,9 +4,10 @@
 
 `omega-lambda` compiles untrusted `.om` tenant functions on the fly into **212–904 byte** static AArch64 Linux ELFs, executes every call inside Linux **`execpure`** (**Landlock ABI-3** + **27-instruction seccomp-BPF stdio-only filter** + **`PR_SET_NO_NEW_PRIVS`** + **`close_range`** + **7 `prlimit64` ceilings**), memoizes verified pure invocations via **`OMEGA-MEMO`** (`SHA-256(src || 0x00 || stdin)`), pins tenants to physical Grace CPU topology via **`cpuset`** (`X925 0xf83e0`, `A725 0x07c1f`, or dedicated core), optionally runs **3-of-4 Byzantine Fault-Tolerant (`N = 3f + 1`)** multi-sandbox quorum voting, and returns a **FIPS 180-4 SHA-256 execution proof** on every invocation.
 
-- **Daemon binary (`bin/omega-lambdad`):** `71,316 bytes` (~70 KB static ELF, zero libc, zero Docker, zero Python/Node/V8)
-- **Live resident memory (`VmHWM`):** `148 KB` after 81 HTTP invocations (vs. `9,576 KB` Python 3, `43,988 KB` Node.js v24)
-- **Evidence status:** `MEASURED_DGX_SPARK_GRACE_A64` (dedicated Cortex-X925 CPU `6`, Linux `7.0.0-1019-nvidia` AArch64, pinned `omc` SHA-256 `28fca13d44054e26f78c33d1753fd5c005d08e9144d95985c90bd75b60885072`)
+- **Daemon binary (`bin/omega-lambdad`):** `72,908 bytes` (~71 KB static ELF, zero libc, zero Docker, zero Python/Node/V8)
+- **Live resident memory (`VmHWM`):** `148 KB` after 81 H2H HTTP invocations (`228 KB` peak after 4 MiB stdout flood + 27 hostile security payloads; vs. `9,576 KB` Python 3, `43,988 KB` Node.js v24)
+- **Security receipt:** [**`docs/evidence/CWE-CVE-SECURITY-RECEIPT.md`**](docs/evidence/CWE-CVE-SECURITY-RECEIPT.md) — **22-Vector Real-World Container Threat Refusal Suite** mapped to **MITRE CWE Top 25**, **Docker/runc CVEs** (`CVE-2024-21626`, `CVE-2019-5736`, `CVE-2024-0132`, `CVE-2024-4761`, `CVE-2022-0185`, `CVE-2020-15257`), and **CISA KEV** categories (`26/26 PASS` direct + `26/26 PASS` live HTTP + 100% post-attack corruption survival)
+- **Evidence status:** `MEASURED_DGX_SPARK_GRACE_A64` (H2H benchmarks on Cortex-X925 CPU `6`; 22-vector security QA on Cortex-A725 CPU `10`; Linux `7.0.0-1019-nvidia` AArch64, pinned `omc` SHA-256 `28fca13d44054e26f78c33d1753fd5c005d08e9144d95985c90bd75b60885072`)
 
 ---
 
@@ -33,7 +34,22 @@ Static ELF footprint:
 
 ---
 
-## Strict 6-Attack Live Escape Battery (`12/12 PASS` in `lambda-gate` + Live HTTP `403`)
+## 22-Vector Real-World Container Threat Refusal Suite (`26/26 PASS` Direct + Live HTTP)
+
+Full MITRE CWE Top 25 / Docker & runc CVE / CISA KEV matrix, raw logs, hardening fixes, and post-attack corruption-survival proofs live in [**`docs/evidence/CWE-CVE-SECURITY-RECEIPT.md`**](docs/evidence/CWE-CVE-SECURITY-RECEIPT.md).
+
+| Threat Class | Vectors Verified (`26/26 PASS`) | MITRE CWE / CVE / CISA KEV Coverage | Observed Enforcement |
+|---|---|---|---|
+| **Class 1 — Host File & Credential Theft** | `V01` `/etc/passwd`, `V02` `/etc/shadow` & `~/.ssh/id_ed25519`, `V03` `/tmp/pwned` write, `V04` `makedir` & canary `unlink` | `CWE-22`, `CWE-200`, `CWE-522`, `CWE-732`, `CVE-2024-21626`, `CVE-2024-23651/52/53` | **BLOCKED AT KERNEL RUNTIME** (`EPERM=-1`, `0 B` stdout, canary intact, HTTP `403`) |
+| **Class 2 — Leaky Vessels / `/proc` Breakout** | `V05` `/proc/self/environ` + `envcnt`, `V06` `/proc/self/exe` + `/proc/self/fd/3` + `read(3)`, `V07` `/proc/1/root` + `readlnk`, `V08` `chdir("/tmp")` + `cwd` | `CWE-403`, `CWE-668`, `CWE-269`, **`CVE-2024-21626`**, **`CVE-2019-5736`** (**CISA KEV**) | **BLOCKED AT KERNEL RUNTIME** (`EPERM=-1`, `ENVCNT=0`, `close_range` + fd-0-only `read`, HTTP `403`) |
+| **Class 3 — Daemon & Socket Hijack** | `V09` TCP `AF_INET` (SSRF/IMDS), `V10` Unix `AF_UNIX` (`docker.sock`), `V11` UDP + `SOCK_RAW` | `CWE-918`, `CWE-269`, `CWE-250`, `CVE-2020-15257`, `CVE-2020-14386` | **BLOCKED AT KERNEL RUNTIME** (`EPERM=-1`, HTTP `403`) |
+| **Class 4 — Exec, Fork Bomb & Signals** | `V12` `execprog("/bin/sh")`, `V13` `16× fork` bomb, `V14` `killpid(1, SIGTERM)` + `killpid(0, 0)` | `CWE-78`, `CWE-400`, `CWE-269`, `CWE-770` | **BLOCKED AT KERNEL RUNTIME** (`EPERM=-1`, `RLIMIT_NPROC=0`, `0` children, HTTP `403`) |
+| **Class 5 — Resource Exhaustion / DoS** | `V15` infinite CPU loop, `V16` `16 MiB` recursion stack bomb, `V17` `4 MiB` stdout OOM flood | `CWE-835`, `CWE-674`, `CWE-400`, `CWE-770`, `CVE-2017-1000364`, `CVE-2023-25153` | **TRAPPED / CAPPED:** Trap 4 (`104`), Trap 6 (`106`), & `16,384 B` cap (`4,177,920 B` dropped, flat RSS) |
+| **Class 6 — Memory Safety & Arithmetic** | `V18` `INT32_MAX+1`, `V19A` OOB write, `V19B` OOB read, `V20` dynamic `div 0` | **`CWE-190`**, **`CWE-787`**, **`CWE-125`**, `CWE-369`, **`CVE-2024-4761`**, `CVE-2023-2033` (**CISA KEV**) | **TRAPPED AT RUNTIME:** Trap 1 (`101`), Trap 3 (`103`), Trap 2 (`102`), HTTP `403` |
+| **Class 7 — Kernel Devices & Pre-Exec Gate** | `V21` `/dev/mem` + `/dev/kmsg` + `ioctl`, `V22A` shell/C polyglot, `V22B` const OOB, `V22C/D` `>16 KiB` raw/JSON & `45 KiB` HTTP | `CWE-269`, `CWE-94`, `CWE-20`, `CWE-770`, `CVE-2024-0132` | **BLOCKED:** `EPERM=-1` (`403`), **COMPILE-TIME** `omc error 16/21` (`400`), & **INGRESS `HTTP 413`** |
+| **Post-Attack Corruption Survival** | Re-run valid FNV-1a-32 (cached + cold) + 3-of-4 BFT quorum + canary + `/tmp` + `VmHWM` | End-to-end state integrity | **100% UNCORRUPTED:** exact pre-attack `proof_sha256`, `0` crashes, `0` leaked `/tmp` files |
+
+### Legacy 6-Attack Live Escape Battery (`12/12 PASS` in `lambda-gate` + Live HTTP `403`)
 
 Every hostile payload is compiled on the fly with `seed/out/omc` and executed inside the live Linux kernel `execpure` sandbox on DGX Spark:
 
@@ -59,11 +75,13 @@ Additional verified gate controls (`bin/lambda-gate`):
 ## Build & Run (Linux AArch64)
 
 ```sh
-# 1. Build bin/omega-lambdad, bin/lambda-gate, bin/lambda-bench with pinned omc
+# 1. Build bin/omega-lambdad, bin/lambda-gate, bin/lambda-bench, bin/lambda-threat-gate with pinned omc
 sh build.sh
 
-# 2. Run 12/12 escape battery & correctness gate pinned to Cortex-X925 CPU 6
+# 2. Run 12/12 legacy gate (CPU 6) and 26/26 CWE/CVE threat-refusal & survival gate (CPU 10)
 taskset -c 6 ./bin/lambda-gate 6
+taskset -c 10 ./bin/lambda-threat-gate 10
+taskset -c 10 python3 bench/run_threat_qa.py
 
 # 3. Start the pure-OM-2 multi-tenant FaaS HTTP server
 ./bin/omega-lambdad 18610 ~/canon/omega-mv/seed/out/omc x925
@@ -100,8 +118,11 @@ proof_sha256    = SHA-256(memo_key_32B || 0x00 || uint64_le(exit_code) || stdout
 - [om/lambda_core.om](om/lambda_core.om) — Core FaaS runtime: `omc` compilation driver, Linux `execpure` stdin-piping sandbox runner, `OMEGA-MEMO` 64-slot cache, FIPS 180-4 SHA-256 proofs, 3-of-4 BFT quorum, Grace `cpuset` pinning, `/proc/self/status` `VmHWM` reader, and latency percentile ring.
 - [om/lambda_server.om](om/lambda_server.om) — Standalone HTTP/1.1 multi-tenant FaaS daemon (`GET /health`, `GET /metrics`, `POST /invoke`, `POST /invoke-bft`).
 - [om/lambda_gate.om](om/lambda_gate.om) — 12-check live escape battery + memo + BFT + `cpuset` verification gate.
+- [om/lambda_threat_suite.om](om/lambda_threat_suite.om) — 26-check (22-vector container-threat refusal + pre/post-attack survival) pure-OM-2 security gate (`bin/lambda-threat-gate`).
 - [om/lambda_bench.om](om/lambda_bench.om) — Nanosecond `monons` microbenchmark for cold, precompiled `execpure`, `OMEGA-MEMO`, and 3-of-4 BFT arms.
 - [bench/run_h2h.py](bench/run_h2h.py) — Paired CPU-6 H2H benchmark harness (Omega vs. Python 3 vs. Node.js vs. Docker) and 15-check live HTTP E2E verifier.
+- [bench/run_threat_qa.py](bench/run_threat_qa.py) — CPU-10 22-vector direct + live HTTP (`:18612`) CWE/CVE refusal & post-attack survival QA harness.
+- [docs/evidence/CWE-CVE-SECURITY-RECEIPT.md](docs/evidence/CWE-CVE-SECURITY-RECEIPT.md) — Permanent MITRE CWE Top 25 / Docker & runc CVE / CISA KEV security receipt, hardening fixes, and corruption-survival proof.
 - [docs/evidence/RECEIPT.md](docs/evidence/RECEIPT.md) — Complete measured hardware receipt, raw logs, and honest engineering caveats.
 - [docs/evidence/results.json](docs/evidence/results.json) — Machine-readable measured benchmark & E2E verification data.
 - [docs/evidence/SHA256SUMS.txt](docs/evidence/SHA256SUMS.txt) — Content checksums (`shasum -a 256 -c` verified).

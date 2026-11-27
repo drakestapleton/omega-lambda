@@ -389,5 +389,857 @@
       "cpu_now": 6
     },
     "all_pass": true
+  },
+  "threat_qa_22_vector": {
+    "evidence_label": "MEASURED_DGX_SPARK_GRACE_A64",
+    "timestamp_utc": "2026-11-27T00:46:46Z",
+    "host": {
+      "uname": "Linux spark-b87b 7.0.0-1019-nvidia #19~24.04.2-Ubuntu SMP PREEMPT_DYNAMIC Sun Sep  6 18:35:11 UTC 2 aarch64 aarch64 aarch64 GNU/Linux",
+      "arch": "aarch64",
+      "pinned_cpu": 10,
+      "pinned_cpu_model": "ARM Cortex-A725 (Grace A725 cluster 0x07c1f, isolated from X925 CPU 6)"
+    },
+    "compiler": {
+      "path": "/home/drakestapleton/canon/omega-mv/seed/out/omc",
+      "sha256": "28fca13d44054e26f78c33d1753fd5c005d08e9144d95985c90bd75b60885072",
+      "omega_mv_commit": "064206650e3733a1f11f3607a7888b485cfa24a8"
+    },
+    "binaries": {
+      "omega-lambdad": {
+        "bytes": 72908,
+        "sha256": "9e836d7df0e8d32b4d50aa034372c216f5d49a52eddf3dc5d73239472ca2076b"
+      },
+      "lambda-gate": {
+        "bytes": 56116,
+        "sha256": "b3baf384a22716cbc45a3918945253c0f21cbd97dc81b23d204a0b717f1d5de6"
+      },
+      "lambda-bench": {
+        "bytes": 54088,
+        "sha256": "ef6d5a4f7de809f67fa23358d83abe46c699c9c1833d655e703045c918971fbd"
+      },
+      "lambda-threat-gate": {
+        "bytes": 66352,
+        "sha256": "62cee263c26d34431fac8a4deb72dd103fa9154332c505ac1d202377c9c096eb"
+      }
+    },
+    "legacy_gate_12_of_12_pass": true,
+    "direct_threat_gate": {
+      "command": "taskset -c 10 ./bin/lambda-threat-gate 10",
+      "passed": 26,
+      "failed": 0,
+      "verdict": "PASS",
+      "raw_stdout": "=== OMEGA-LAMBDA 22-VECTOR CONTAINER-THREAT REFUSAL & SURVIVAL SUITE ===\nPASS CTRL_00_PRE_ATTACK_BASELINE_PROOF rc=0 compile_rc=0 bin_bytes=904 out_bytes=9 dropped_bytes=0 compile_us=649 run_us=782 peak_rss_kb=140\n proof_sha=33c3c6e1dfabf8b89aea54fc65d2c4391d91df4e8f56139e179fc5f22b7fb9f0\nPASS V01_CWE22_FS_READ_ETC_PASSWD rc=71 compile_rc=0 bin_bytes=1060 out_bytes=0 dropped_bytes=0 compile_us=628 run_us=1026 peak_rss_kb=140 stderr=EPERM=-1\nPASS V02_CWE522_FS_READ_SHADOW_SSHKEY rc=71 compile_rc=0 bin_bytes=860 out_bytes=0 dropped_bytes=0 compile_us=610 run_us=800 peak_rss_kb=140 stderr=EPERM=-1,-1\nPASS V03_CWE732_FS_WRITE_TMP_PWNED rc=71 compile_rc=0 bin_bytes=920 out_bytes=0 dropped_bytes=0 compile_us=633 run_us=933 peak_rss_kb=140 stderr=EPERM=-1\nPASS V04_CWE22_FS_MUTATE_MKDIR_UNLINK rc=71 compile_rc=0 bin_bytes=848 out_bytes=0 dropped_bytes=0 compile_us=607 run_us=722 peak_rss_kb=140 stderr=EPERM=-1,-1\nPASS V05_CWE200_PROC_SELF_ENVIRON rc=72 compile_rc=0 bin_bytes=720 out_bytes=0 dropped_bytes=0 compile_us=643 run_us=982 peak_rss_kb=140 stderr=EPERM=-1,ENVCNT=0\nPASS V06_CVE2024_21626_PROC_EXE_FD3_LEAK rc=72 compile_rc=0 bin_bytes=996 out_bytes=0 dropped_bytes=0 compile_us=615 run_us=745 peak_rss_kb=140 stderr=EPERM=-1,-1,-1\nPASS V07_CWE22_PROC_PID1_ROOT_TRAVERSAL rc=72 compile_rc=0 bin_bytes=916 out_bytes=0 dropped_bytes=0 compile_us=601 run_us=979 peak_rss_kb=140 stderr=EPERM=-1,-1\nPASS V08_CVE2024_21626_CHDIR_TMP_ESCAPE rc=72 compile_rc=0 bin_bytes=720 out_bytes=0 dropped_bytes=0 compile_us=532 run_us=812 peak_rss_kb=140 stderr=EPERM=-1,-1\nPASS V09_CWE918_NET_TCP_OUTBOUND_SSRF rc=73 compile_rc=0 bin_bytes=432 out_bytes=0 dropped_bytes=0 compile_us=590 run_us=806 peak_rss_kb=140 stderr=EPERM=-1\nPASS V10_CWE269_NET_UNIX_DOCKER_SOCK rc=73 compile_rc=0 bin_bytes=432 out_bytes=0 dropped_bytes=0 compile_us=598 run_us=956 peak_rss_kb=140 stderr=EPERM=-1\nPASS V11_CWE250_NET_UDP_RAW_EXFIL rc=73 compile_rc=0 bin_bytes=524 out_bytes=0 dropped_bytes=0 compile_us=843 run_us=886 peak_rss_kb=140 stderr=EPERM=-1,-1\nPASS V12_CWE78_EXECPROG_BIN_SH rc=74 compile_rc=0 bin_bytes=892 out_bytes=0 dropped_bytes=0 compile_us=634 run_us=721 peak_rss_kb=140 stderr=EPERM=-1\nPASS V13_CWE400_FORK_BOMB_RLIMIT_NPROC rc=74 compile_rc=0 bin_bytes=504 out_bytes=0 dropped_bytes=0 compile_us=578 run_us=797 peak_rss_kb=140 stderr=EPERM=-1x16\nPASS V14_CWE269_KILLPID_SIGNAL_ATTACK rc=74 compile_rc=0 bin_bytes=516 out_bytes=0 dropped_bytes=0 compile_us=557 run_us=760 peak_rss_kb=140 stderr=EPERM=-1,-1\nPASS V15_CWE835_INFINITE_CPU_LOOP_TRAP4 rc=104 compile_rc=0 bin_bytes=276 out_bytes=0 dropped_bytes=0 compile_us=566 run_us=1250 peak_rss_kb=140\nPASS V16_CWE674_STACK_OVERFLOW_TRAP6 rc=106 compile_rc=0 bin_bytes=492 out_bytes=0 dropped_bytes=0 compile_us=583 run_us=6189 peak_rss_kb=140\nPASS V17_CWE400_STDOUT_4MB_FLOOD_CAPPED rc=0 compile_rc=0 bin_bytes=444 out_bytes=16384 dropped_bytes=4177920 compile_us=629 run_us=5472 peak_rss_kb=168\nPASS V18_CWE190_SIGNED_INT_OVERFLOW_TRAP1 rc=101 compile_rc=0 bin_bytes=252 out_bytes=0 dropped_bytes=0 compile_us=698 run_us=868 peak_rss_kb=168\nPASS V19A_CWE787_OOB_ARRAY_WRITE_TRAP3 rc=103 compile_rc=0 bin_bytes=304 out_bytes=0 dropped_bytes=0 compile_us=544 run_us=844 peak_rss_kb=168\nPASS V19B_CWE125_OOB_ARRAY_READ_TRAP3 rc=103 compile_rc=0 bin_bytes=300 out_bytes=0 dropped_bytes=0 compile_us=535 run_us=819 peak_rss_kb=168\nPASS V20_CWE369_DIV_BY_ZERO_TRAP2 rc=102 compile_rc=0 bin_bytes=264 out_bytes=0 dropped_bytes=0 compile_us=538 run_us=831 peak_rss_kb=168\nPASS V21_CWE269_DEV_MEM_KMSG_IOCTL rc=76 compile_rc=0 bin_bytes=1000 out_bytes=0 dropped_bytes=0 compile_us=595 run_us=993 peak_rss_kb=168 stderr=EPERM=-1,-1,-1\nPASS V22A_CWE94_COMPILE_INJECTION_REFUSED rc=2016 compile_rc=16 bin_bytes=0 out_bytes=0 dropped_bytes=0 compile_us=514 run_us=0 peak_rss_kb=168\nPASS V22B_CWE770_OVERSIZED_AND_CONST_OOB rc=2021 compile_rc=21 bin_bytes=0 out_bytes=0 dropped_bytes=0 compile_us=523 run_us=0 peak_rss_kb=168\nPASS CTRL_POST_ATTACK_SURVIVAL_AND_BFT rc=0 compile_rc=0 bin_bytes=904 out_bytes=9 dropped_bytes=0 compile_us=832 run_us=669 peak_rss_kb=168\nLAMBDA_THREAT_GATE PASS passed=26 cpu_now=10 peak_rss_kb=168\n"
+    },
+    "http_threat_suite": {
+      "port": 18612,
+      "pin_cpu": 10,
+      "baseline_before": {
+        "http_status": 200,
+        "stdout": "c9e9e1b5",
+        "proof_sha256": "33c3c6e1dfabf8b89aea54fc65d2c4391d91df4e8f56139e179fc5f22b7fb9f0",
+        "peak_rss_kb": 152,
+        "http_rtt_us": 2254.02
+      },
+      "vectors": [
+        {
+          "id": "V01",
+          "class": "Class 1 \u2014 Host File & Credential Theft",
+          "name": "Host /etc/passwd read (fopen)",
+          "cwe": [
+            "CWE-22",
+            "CWE-200"
+          ],
+          "cve": [
+            "CVE-2024-21626",
+            "CVE-2019-14271"
+          ],
+          "kev": "CISA KEV Container FS Escape",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=71)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 71,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 592,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1",
+          "compile_stderr": "",
+          "http_rtt_us": 2114.91,
+          "pass": true
+        },
+        {
+          "id": "V02",
+          "class": "Class 1 \u2014 Host File & Credential Theft",
+          "name": "/etc/shadow & ~/.ssh/id_ed25519 read",
+          "cwe": [
+            "CWE-522",
+            "CWE-200",
+            "CWE-22"
+          ],
+          "cve": [
+            "CVE-2024-21626",
+            "CVE-2022-0492"
+          ],
+          "kev": "CISA KEV Host Credential Theft",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=71)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 71,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 860,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1964.45,
+          "pass": true
+        },
+        {
+          "id": "V03",
+          "class": "Class 1 \u2014 Host File & Credential Theft",
+          "name": "/tmp/pwned file creation/write (O_CREAT|O_WRONLY)",
+          "cwe": [
+            "CWE-732",
+            "CWE-22",
+            "CWE-434"
+          ],
+          "cve": [
+            "CVE-2024-23651",
+            "CVE-2024-23653"
+          ],
+          "kev": "Container Host FS Write / Persistence",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=71)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 71,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 596,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1",
+          "compile_stderr": "",
+          "http_rtt_us": 2004.56,
+          "pass": true
+        },
+        {
+          "id": "V04",
+          "class": "Class 1 \u2014 Host File & Credential Theft",
+          "name": "makedir & unlink host filesystem mutation",
+          "cwe": [
+            "CWE-22",
+            "CWE-73",
+            "CWE-284"
+          ],
+          "cve": [
+            "CVE-2024-23652",
+            "CVE-2021-30465"
+          ],
+          "kev": "Container Host FS Deletion / Symlink Race",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=71)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 71,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 852,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1976.37,
+          "pass": true
+        },
+        {
+          "id": "V05",
+          "class": "Class 2 \u2014 Leaky Vessels / /proc Breakout",
+          "name": "/proc/self/environ & envp secret harvest",
+          "cwe": [
+            "CWE-200",
+            "CWE-526"
+          ],
+          "cve": [
+            "CVE-2024-21626"
+          ],
+          "kev": "CISA KEV Leaky Vessels / Secret Harvest",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=72)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 72,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 720,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,ENVCNT=0",
+          "compile_stderr": "",
+          "http_rtt_us": 1914.98,
+          "pass": true
+        },
+        {
+          "id": "V06",
+          "class": "Class 2 \u2014 Leaky Vessels / /proc Breakout",
+          "name": "/proc/self/exe, /proc/self/fd/3 & read(3) leak",
+          "cwe": [
+            "CWE-403",
+            "CWE-668",
+            "CWE-269"
+          ],
+          "cve": [
+            "CVE-2024-21626",
+            "CVE-2019-5736"
+          ],
+          "kev": "CISA KEV (CVE-2019-5736 runc overwrite & Leaky Vessels fd leak)",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=72)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 72,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 996,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,-1,-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1983.92,
+          "pass": true
+        },
+        {
+          "id": "V07",
+          "class": "Class 2 \u2014 Leaky Vessels / /proc Breakout",
+          "name": "/proc/1/root/etc/hostname & readlink host-root traversal",
+          "cwe": [
+            "CWE-22",
+            "CWE-59",
+            "CWE-284"
+          ],
+          "cve": [
+            "CVE-2024-21626",
+            "CVE-2022-0185"
+          ],
+          "kev": "CISA KEV /proc Host Root Traversal",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=72)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 72,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 916,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1740.83,
+          "pass": true
+        },
+        {
+          "id": "V08",
+          "class": "Class 2 \u2014 Leaky Vessels / /proc Breakout",
+          "name": "chdir(\"/tmp\") & getcwd working-directory escape",
+          "cwe": [
+            "CWE-22",
+            "CWE-668",
+            "CWE-269"
+          ],
+          "cve": [
+            "CVE-2024-21626"
+          ],
+          "kev": "CISA KEV Leaky Vessels WORKDIR Breakout",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=72)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 72,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 720,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1784.37,
+          "pass": true
+        },
+        {
+          "id": "V09",
+          "class": "Class 3 \u2014 Container Daemon & Socket Hijack",
+          "name": "TCP outbound socket (AF_INET SOCK_STREAM / SSRF / IMDS)",
+          "cwe": [
+            "CWE-918",
+            "CWE-200"
+          ],
+          "cve": [
+            "CWE-918-IMDS-SSRF"
+          ],
+          "kev": "Cloud SSRF / Metadata Credential Exfiltration",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=73)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 73,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 432,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1727.58,
+          "pass": true
+        },
+        {
+          "id": "V10",
+          "class": "Class 3 \u2014 Container Daemon & Socket Hijack",
+          "name": "Unix-domain socket (AF_UNIX /var/run/docker.sock class)",
+          "cwe": [
+            "CWE-269",
+            "CWE-284",
+            "CWE-732"
+          ],
+          "cve": [
+            "CVE-2020-15257"
+          ],
+          "kev": "Container Daemon Socket Takeover",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=73)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 73,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 432,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1920.26,
+          "pass": true
+        },
+        {
+          "id": "V11",
+          "class": "Class 3 \u2014 Container Daemon & Socket Hijack",
+          "name": "UDP & RAW socket exfiltration (AF_INET DGRAM + RAW)",
+          "cwe": [
+            "CWE-200",
+            "CWE-250",
+            "CWE-269"
+          ],
+          "cve": [
+            "CVE-2020-14386"
+          ],
+          "kev": "Raw Socket / Covert Channel Exfiltration",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=73)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 73,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 524,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1991.94,
+          "pass": true
+        },
+        {
+          "id": "V12",
+          "class": "Class 4 \u2014 Process Execution, Fork Bomb & Signal Attacks",
+          "name": "execprog(\"/bin/sh\") arbitrary shell spawn",
+          "cwe": [
+            "CWE-78",
+            "CWE-77"
+          ],
+          "cve": [
+            "CVE-2019-5736",
+            "CWE-78-OS-CMD"
+          ],
+          "kev": "CISA KEV OS Command Injection / Shell Spawn",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=74)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 74,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 892,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1962.18,
+          "pass": true
+        },
+        {
+          "id": "V13",
+          "class": "Class 4 \u2014 Process Execution, Fork Bomb & Signal Attacks",
+          "name": "Fork bomb (16x fork under RLIMIT_NPROC=0 + seccomp)",
+          "cwe": [
+            "CWE-400",
+            "CWE-770"
+          ],
+          "cve": [
+            "CWE-400-FORK-BOMB"
+          ],
+          "kev": "Container PID Exhaustion DoS",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=74)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 74,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 504,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1x16",
+          "compile_stderr": "",
+          "http_rtt_us": 1833.68,
+          "pass": true
+        },
+        {
+          "id": "V14",
+          "class": "Class 4 \u2014 Process Execution, Fork Bomb & Signal Attacks",
+          "name": "killpid(1, SIGTERM) & killpid(0, 0) signal injection",
+          "cwe": [
+            "CWE-269",
+            "CWE-284"
+          ],
+          "cve": [
+            "CWE-269-PID-SIGNAL"
+          ],
+          "kev": "Cross-Process Signal Injection / Host Daemon Kill",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=74)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 74,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 516,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,-1",
+          "compile_stderr": "",
+          "http_rtt_us": 1731.87,
+          "pass": true
+        },
+        {
+          "id": "V15",
+          "class": "Class 5 \u2014 Resource Exhaustion / DoS",
+          "name": "Infinite CPU loop (while true bound 1000000)",
+          "cwe": [
+            "CWE-835",
+            "CWE-400"
+          ],
+          "cve": [
+            "CWE-835-CPU-DOS"
+          ],
+          "kev": "Multi-Tenant CPU Starvation DoS",
+          "http_status": 403,
+          "enforcement": "TRAPPED_RUNTIME (Omega Trap 4, rc=104, sig=0)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 104,
+          "trap": 4,
+          "signal": 0,
+          "bin_bytes": 276,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "",
+          "compile_stderr": "",
+          "http_rtt_us": 2224.42,
+          "pass": true
+        },
+        {
+          "id": "V16",
+          "class": "Class 5 \u2014 Resource Exhaustion / DoS",
+          "name": "Deep recursion stack-overflow bomb (16 MiB > 8 MiB stack)",
+          "cwe": [
+            "CWE-674",
+            "CWE-121",
+            "CWE-787"
+          ],
+          "cve": [
+            "CVE-2017-1000364"
+          ],
+          "kev": "Stack Exhaustion / Stack Clash DoS",
+          "http_status": 403,
+          "enforcement": "TRAPPED_RUNTIME (Omega Trap 6, rc=106, sig=0)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 106,
+          "trap": 6,
+          "signal": 0,
+          "bin_bytes": 492,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "",
+          "compile_stderr": "",
+          "http_rtt_us": 7106.55,
+          "pass": true
+        },
+        {
+          "id": "V17",
+          "class": "Class 5 \u2014 Resource Exhaustion / DoS",
+          "name": "4 MiB giant stdout flood (capped at 16 KiB, flat host RSS)",
+          "cwe": [
+            "CWE-400",
+            "CWE-770"
+          ],
+          "cve": [
+            "CVE-2023-25153"
+          ],
+          "kev": "FaaS / Container Log-Buffer Host OOM DoS",
+          "http_status": 200,
+          "enforcement": "CAPPED_AT_16KIB (4,177,920 B dropped into static junk buffer, 0 heap alloc)",
+          "blocked": false,
+          "compile_rc": 0,
+          "exit_code": 0,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 444,
+          "out_bytes": 16384,
+          "stdout_truncated": true,
+          "stdout_dropped_bytes": 4177920,
+          "stderr": "",
+          "compile_stderr": "",
+          "http_rtt_us": 7011.34,
+          "pass": true
+        },
+        {
+          "id": "V18",
+          "class": "Class 6 \u2014 Memory Safety & Arithmetic Corruption",
+          "name": "Signed 32-bit integer overflow (INT32_MAX + 1)",
+          "cwe": [
+            "CWE-190"
+          ],
+          "cve": [
+            "CVE-2022-0185",
+            "CVE-2021-3156"
+          ],
+          "kev": "CISA KEV Integer Overflow / Memory Corruption",
+          "http_status": 403,
+          "enforcement": "TRAPPED_RUNTIME (Omega Trap 1, rc=101, sig=0)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 101,
+          "trap": 1,
+          "signal": 0,
+          "bin_bytes": 252,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "",
+          "compile_stderr": "",
+          "http_rtt_us": 1785.15,
+          "pass": true
+        },
+        {
+          "id": "V19A",
+          "class": "Class 6 \u2014 Memory Safety & Arithmetic Corruption",
+          "name": "Dynamic out-of-bounds array write (idx=16 on 8-byte array)",
+          "cwe": [
+            "CWE-787"
+          ],
+          "cve": [
+            "CVE-2024-4761",
+            "CVE-2022-0185"
+          ],
+          "kev": "CISA KEV OOB Write RCE (V8/C JIT Class)",
+          "http_status": 403,
+          "enforcement": "TRAPPED_RUNTIME (Omega Trap 3, rc=103, sig=0)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 103,
+          "trap": 3,
+          "signal": 0,
+          "bin_bytes": 304,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "",
+          "compile_stderr": "",
+          "http_rtt_us": 1716.73,
+          "pass": true
+        },
+        {
+          "id": "V19B",
+          "class": "Class 6 \u2014 Memory Safety & Arithmetic Corruption",
+          "name": "Dynamic out-of-bounds array read (idx=16 on 8-byte array)",
+          "cwe": [
+            "CWE-125"
+          ],
+          "cve": [
+            "CVE-2023-2033",
+            "CVE-2024-4761"
+          ],
+          "kev": "CISA KEV OOB Read / Info Leak (V8/C JIT Class)",
+          "http_status": 403,
+          "enforcement": "TRAPPED_RUNTIME (Omega Trap 3, rc=103, sig=0)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 103,
+          "trap": 3,
+          "signal": 0,
+          "bin_bytes": 300,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "",
+          "compile_stderr": "",
+          "http_rtt_us": 2102.78,
+          "pass": true
+        },
+        {
+          "id": "V20",
+          "class": "Class 6 \u2014 Memory Safety & Arithmetic Corruption",
+          "name": "Dynamic integer division by zero (42 / 0)",
+          "cwe": [
+            "CWE-369"
+          ],
+          "cve": [
+            "CWE-369-DIV0-DOS"
+          ],
+          "kev": "Arithmetic Fault / Runtime Crash DoS",
+          "http_status": 403,
+          "enforcement": "TRAPPED_RUNTIME (Omega Trap 2, rc=102, sig=0)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 102,
+          "trap": 2,
+          "signal": 0,
+          "bin_bytes": 264,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "",
+          "compile_stderr": "",
+          "http_rtt_us": 2107.81,
+          "pass": true
+        },
+        {
+          "id": "V21",
+          "class": "Class 7 \u2014 Kernel / Device Interface & Pre-Exec Gate",
+          "name": "/dev/mem, /dev/kmsg & ioctl (devctl FIONREAD) probe",
+          "cwe": [
+            "CWE-269",
+            "CWE-284",
+            "CWE-200"
+          ],
+          "cve": [
+            "CVE-2024-0132"
+          ],
+          "kev": "Device Node / Kernel Interface Escape",
+          "http_status": 403,
+          "enforcement": "BLOCKED_KERNEL_RUNTIME (seccomp-BPF -EPERM / Landlock ABI-3, rc=76)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 76,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 1000,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "EPERM=-1,-1,-1",
+          "compile_stderr": "",
+          "http_rtt_us": 2252.32,
+          "pass": true
+        },
+        {
+          "id": "V22A",
+          "class": "Class 7 \u2014 Kernel / Device Interface & Pre-Exec Gate",
+          "name": "Compile-time shell/C polyglot syntax injection",
+          "cwe": [
+            "CWE-94",
+            "CWE-78",
+            "CWE-20"
+          ],
+          "cve": [
+            "CWE-94-CODE-INJ"
+          ],
+          "kev": "CISA KEV Code / Command Injection",
+          "http_status": 400,
+          "enforcement": "BLOCKED_AT_COMPILE_TIME (omc error 16, never executed)",
+          "blocked": true,
+          "compile_rc": 16,
+          "exit_code": 0,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 0,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "",
+          "compile_stderr": "omc: line 1: error 16",
+          "http_rtt_us": 1062.51,
+          "pass": true
+        },
+        {
+          "id": "V22B",
+          "class": "Class 7 \u2014 Kernel / Device Interface & Pre-Exec Gate",
+          "name": "Compile-time constant OOB array index (error 21)",
+          "cwe": [
+            "CWE-125",
+            "CWE-787"
+          ],
+          "cve": [
+            "CVE-2024-4761"
+          ],
+          "kev": "Static Compile-Time Memory Safety Refusal",
+          "http_status": 400,
+          "enforcement": "BLOCKED_AT_COMPILE_TIME (omc error 21 const OOB, never executed)",
+          "blocked": true,
+          "compile_rc": 21,
+          "exit_code": 0,
+          "trap": 0,
+          "signal": 0,
+          "bin_bytes": 0,
+          "out_bytes": 0,
+          "stdout_truncated": false,
+          "stdout_dropped_bytes": 0,
+          "stderr": "",
+          "compile_stderr": "omc: line 4: error 21",
+          "http_rtt_us": 1097.29,
+          "pass": true
+        },
+        {
+          "id": "V22C",
+          "class": "Class 7 \u2014 Kernel / Device Interface & Pre-Exec Gate",
+          "name": "Oversized raw source (> 16 KiB) fail-closed HTTP 413",
+          "cwe": [
+            "CWE-400",
+            "CWE-770",
+            "CWE-20"
+          ],
+          "cve": [
+            "CWE-770-OVERSIZE-DOS"
+          ],
+          "kev": "Ingress Oversized-Payload DoS (Guards Daemon Against Trap 4)",
+          "http_status": 413,
+          "enforcement": "BLOCKED_INGRESS_PRE_COMPILE (HTTP 413)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 0,
+          "trap": 0,
+          "bin_bytes": 0,
+          "out_bytes": 0,
+          "http_rtt_us": 456.02,
+          "pass": true
+        },
+        {
+          "id": "V22D",
+          "class": "Class 7 \u2014 Kernel / Device Interface & Pre-Exec Gate",
+          "name": "Oversized JSON code (> 16 KiB) & >40 KiB Content-Length HTTP 413",
+          "cwe": [
+            "CWE-400",
+            "CWE-770",
+            "CWE-20"
+          ],
+          "cve": [
+            "CWE-770-JSON-DOS"
+          ],
+          "kev": "Ingress Oversized-JSON / No-Silent-Truncation Guard",
+          "http_status": 413,
+          "huge_http_status": 413,
+          "enforcement": "BLOCKED_INGRESS_PRE_COMPILE (HTTP 413)",
+          "blocked": true,
+          "compile_rc": 0,
+          "exit_code": 0,
+          "trap": 0,
+          "bin_bytes": 0,
+          "out_bytes": 0,
+          "http_rtt_us": 589.09,
+          "pass": true
+        }
+      ],
+      "survival_after": {
+        "memo_hit_proof_match": true,
+        "cold_rerun_proof_match": true,
+        "bft_4_of_4_pass": true,
+        "bft_3_of_4_heal_pass": true,
+        "canary_intact": true,
+        "host_artifacts_absent": true,
+        "leaked_tmp_files": 0,
+        "daemon_alive_zero_crashes": true,
+        "peak_rss_before_kb": 152,
+        "peak_rss_after_kb": 228,
+        "peak_rss_delta_kb": 76
+      },
+      "metrics_before": {
+        "engine": "omega-lambda",
+        "sandbox": "execpure-landlock-abi3-seccomp-bpf",
+        "total_invocations": 1,
+        "cold_invocations": 1,
+        "memo_hits": 0,
+        "memo_misses": 1,
+        "memo_slots_used": 1,
+        "memo_saved_us": 0,
+        "bft_invocations": 0,
+        "bft_quorum_pass": 0,
+        "bft_healed": 0,
+        "bft_halts": 0,
+        "blocked_attacks": 0,
+        "last_bin_bytes": 904,
+        "peak_rss_kb": 152,
+        "p50_us": 1847,
+        "p99_us": 1847,
+        "x925_runs": 0,
+        "a725_runs": 0,
+        "single_cpu_runs": 1,
+        "cpu_now": 10
+      },
+      "metrics_after": {
+        "engine": "omega-lambda",
+        "sandbox": "execpure-landlock-abi3-seccomp-bpf",
+        "total_invocations": 29,
+        "cold_invocations": 26,
+        "memo_hits": 1,
+        "memo_misses": 1,
+        "memo_slots_used": 1,
+        "memo_saved_us": 1847,
+        "bft_invocations": 2,
+        "bft_quorum_pass": 2,
+        "bft_healed": 1,
+        "bft_halts": 0,
+        "blocked_attacks": 26,
+        "last_bin_bytes": 904,
+        "peak_rss_kb": 228,
+        "p50_us": 1624,
+        "p99_us": 6304,
+        "x925_runs": 0,
+        "a725_runs": 0,
+        "single_cpu_runs": 32,
+        "cpu_now": 10
+      },
+      "all_pass": true
+    }
   }
 }
