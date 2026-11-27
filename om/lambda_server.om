@@ -1,0 +1,1164 @@
+note omega-lambda: om/lambda_server.om
+note Standalone pure seeded OM-2 multi-tenant FaaS HTTP daemon (bin/omega-lambdad).
+note CLI: omega-lambdad [port=18610] [omc_path] [pin_mode: x925|a725|cpuN]
+note Endpoints:
+note   GET  /health      -> liveness + sandbox profile
+note   GET  /metrics     -> live JSON counters, peak RSS KB, binary size, p50/p99 us
+note   POST /invoke      -> cold compile / OMEGA-MEMO hit + execpure + FIPS SHA-256 proof
+note   POST /invoke-bft  -> 3-of-4 BFT verified serverless invocation
+
+const SRV_DEF_PORT ulong 18610
+const SRV_IP uint 2130706433
+const SRV_MAX_REQ ulong 40960
+const SRV_MAX_RESP ulong 65536
+const SRV_IO_TMO long 5000000000
+
+global srv_port ulong 1
+global srv_req uchar 40960
+global srv_reql ulong 1
+global srv_resp uchar 65536
+global srv_respl ulong 1
+global srv_hdr uchar 1024
+global srv_hdrl ulong 1
+global srv_argbuf uchar 512
+global srv_opt ulong 8
+
+const OPT_MEMO ulong 0
+const OPT_FAULT ulong 1
+const OPT_HAS_HDR_IN ulong 2
+const OPT_CLUSTER ulong 3
+
+text t_srv_200 "HTTP/1.1 200 OK"
+text t_srv_400 "HTTP/1.1 400 Bad Request"
+text t_srv_403 "HTTP/1.1 403 Forbidden"
+text t_srv_404 "HTTP/1.1 404 Not Found"
+text t_srv_405 "HTTP/1.1 405 Method Not Allowed"
+text t_srv_409 "HTTP/1.1 409 Conflict"
+text t_srv_ct_json "Content-Type: application/json"
+text t_srv_cc_no "Cache-Control: no-store"
+text t_srv_conn_cl "Connection: close"
+text t_srv_cl_pre "Content-Length: "
+text t_srv_bind_err "omega-lambdad: cannot bind port\n"
+text t_srv_started "omega-lambdad: listening on 127.0.0.1:"
+text t_srv_nl "\n"
+
+text t_m_get "GET "
+text t_m_post "POST "
+text t_p_health "/health"
+text t_p_metrics "/metrics"
+text t_p_inv_bft "/invoke-bft"
+text t_p_inv "/invoke"
+
+text t_h_cl "content-length:"
+text t_h_stdin "x-lambda-stdin:"
+text t_h_memo "x-lambda-memo:"
+text t_h_fault "x-lambda-fault:"
+text t_h_clus "x-lambda-cluster:"
+text t_delim "\n---STDIN---\n"
+
+text t_jk_code "\"code\""
+text t_jk_stdin "\"stdin\""
+text t_jk_memo "\"memo\""
+text t_jk_fault "\"fault_mode\""
+
+text t_health_body "{\"ok\":true,\"engine\":\"omega-lambda\",\"lang\":\"pure-om2\",\"sandbox\":\"execpure-landlock-abi3-seccomp-bpf-7prlimit\",\"memo\":\"SHA-256(src||0x00||stdin)\"}\n"
+text t_404_body "{\"ok\":false,\"error\":\"not_found\"}\n"
+text t_405_body "{\"ok\":false,\"error\":\"method_not_allowed\"}\n"
+text t_empty_err "{\"ok\":false,\"error\":\"empty_source\"}\n"
+
+text t_j_ok_t "{\"ok\":true,\"blocked\":false"
+text t_j_ok_f "{\"ok\":false,\"blocked\":true"
+text t_j_mhit ",\"memo_hit\":"
+text t_j_crc ",\"compile_rc\":"
+text t_j_rrc ",\"exit_code\":"
+text t_j_sig ",\"signal\":"
+text t_j_trap ",\"trap\":"
+text t_j_binb ",\"bin_bytes\":"
+text t_j_cus ",\"compile_us\":"
+text t_j_rus ",\"run_us\":"
+text t_j_tus ",\"total_us\":"
+text t_j_mkey ",\"memo_key_sha256\":\""
+text t_j_osha "\",\"output_sha256\":\""
+text t_j_proof "\",\"proof_sha256\":\""
+text t_j_sout "\",\"stdout\":\""
+text t_j_serr "\",\"stderr\":\""
+text t_j_cerr "\",\"compile_stderr\":\""
+text t_j_end "\"}\n"
+
+text t_jb_0 "{\"ok\":"
+text t_jb_1 ",\"verdict\":\""
+text t_jb_v4 "QUORUM_4_4"
+text t_jb_v3 "QUORUM_3_4_HEALED"
+text t_jb_vh "NO_QUORUM_HALT"
+text t_jb_2 "\",\"agree\":"
+text t_jb_3 ",\"strands\":4,\"quarantined_strand\":"
+text t_jb_4 ",\"bin_bytes\":"
+text t_jb_5 ",\"compile_us\":"
+text t_jb_6 ",\"bft_us\":"
+text t_jb_7 ",\"exit_code\":"
+text t_jb_8 ",\"memo_key_sha256\":\""
+text t_jb_9 "\",\"proof_sha256\":\""
+text t_jb_10 "\",\"stdout\":\""
+
+text t_jm_0 "{\"engine\":\"omega-lambda\",\"sandbox\":\"execpure-landlock-abi3-seccomp-bpf\",\"total_invocations\":"
+text t_jm_1 ",\"cold_invocations\":"
+text t_jm_2 ",\"memo_hits\":"
+text t_jm_3 ",\"memo_misses\":"
+text t_jm_4 ",\"memo_slots_used\":"
+text t_jm_5 ",\"memo_saved_us\":"
+text t_jm_6 ",\"bft_invocations\":"
+text t_jm_7 ",\"bft_quorum_pass\":"
+text t_jm_8 ",\"bft_healed\":"
+text t_jm_9 ",\"bft_halts\":"
+text t_jm_10 ",\"blocked_attacks\":"
+text t_jm_11 ",\"last_bin_bytes\":"
+text t_jm_12 ",\"peak_rss_kb\":"
+text t_jm_13 ",\"p50_us\":"
+text t_jm_14 ",\"p99_us\":"
+text t_jm_15 ",\"x925_runs\":"
+text t_jm_16 ",\"a725_runs\":"
+text t_jm_17 ",\"single_cpu_runs\":"
+text t_jm_18 ",\"cpu_now\":"
+text t_jm_19 "}\n"
+
+text t_s_true "true"
+text t_s_false "false"
+text t_s_x925 "x925"
+text t_s_a725 "a725"
+
+note ---- response and header builders ----
+
+fn sr_reset to void
+  put srv_respl 0 ulong 0
+end
+
+fn sr_b c uchar to void
+  n = get srv_respl 0
+  if lt n SRV_MAX_RESP
+    put srv_resp n c
+    put srv_respl 0 add n ulong 1
+  end
+end
+
+fn sr_txt t view uchar * to void
+  for i ulong len t bound 512
+    sr_b get t i
+  end
+end
+
+fn sr_u64 v ulong to void
+  buf = new uchar 24 0
+  p = ulong 24
+  n = v
+  if eq n ulong 0
+    sr_b uchar 48
+    ret
+  end
+  while gt n ulong 0 bound 24
+    p = sub p ulong 1
+    put buf p uchar add ulong 48 rem n ulong 10
+    n = div n ulong 10
+  end
+  while lt p ulong 24 bound 24
+    sr_b get buf p
+    p = add p ulong 1
+  end
+end
+
+fn sr_jbyte c uchar to void
+  if eq c uchar 34
+    sr_b uchar 92
+    sr_b uchar 34
+    ret
+  end
+  if eq c uchar 92
+    sr_b uchar 92
+    sr_b uchar 92
+    ret
+  end
+  if eq c uchar 10
+    sr_b uchar 92
+    sr_b uchar 110
+    ret
+  end
+  if eq c uchar 13
+    sr_b uchar 92
+    sr_b uchar 114
+    ret
+  end
+  if eq c uchar 9
+    sr_b uchar 92
+    sr_b uchar 116
+    ret
+  end
+  if lt c uchar 32
+    sr_b uchar 32
+    ret
+  end
+  sr_b c
+end
+
+fn sr_hex_key to void
+  for i ulong 64
+    sr_b get lam_key_hex i
+  end
+end
+
+fn sr_hex_osha to void
+  for i ulong 64
+    sr_b get lam_osha_hex i
+  end
+end
+
+fn sr_hex_proof to void
+  for i ulong 64
+    sr_b get lam_proof_hex i
+  end
+end
+
+fn sr_j_rout to void
+  n = get lam_routl 0
+  i = ulong 0
+  while lt i n bound 16384
+    sr_jbyte get lam_rout i
+    i = add i ulong 1
+  end
+end
+
+fn sr_j_rerr to void
+  n = get lam_rerrl 0
+  i = ulong 0
+  while lt i n bound 8192
+    sr_jbyte get lam_rerr i
+    i = add i ulong 1
+  end
+end
+
+fn sr_j_cerr to void
+  n = get lam_cerrl 0
+  i = ulong 0
+  while lt i n bound 8192
+    sr_jbyte get lam_cerr i
+    i = add i ulong 1
+  end
+end
+
+fn shd_reset to void
+  put srv_hdrl 0 ulong 0
+end
+
+fn shd_b c uchar to void
+  n = get srv_hdrl 0
+  if lt n ulong 1024
+    put srv_hdr n c
+    put srv_hdrl 0 add n ulong 1
+  end
+end
+
+fn shd_txt t view uchar * to void
+  for i ulong len t bound 256
+    shd_b get t i
+  end
+end
+
+fn shd_crlf to void
+  shd_b uchar 13
+  shd_b uchar 10
+end
+
+fn shd_u64 v ulong to void
+  buf = new uchar 24 0
+  p = ulong 24
+  n = v
+  if eq n ulong 0
+    shd_b uchar 48
+    ret
+  end
+  while gt n ulong 0 bound 24
+    p = sub p ulong 1
+    put buf p uchar add ulong 48 rem n ulong 10
+    n = div n ulong 10
+  end
+  while lt p ulong 24 bound 24
+    shd_b get buf p
+    p = add p ulong 1
+  end
+end
+
+note ---- HTTP parsing helpers ----
+
+fn to_low c uchar to uchar
+  if ge c uchar 65
+    if le c uchar 90
+      ret add c uchar 32
+    end
+  end
+  ret c
+end
+
+fn req_starts off ulong pat view uchar * to bool
+  n = get srv_reql 0
+  if gt add off len pat n
+    ret false
+  end
+  for i ulong len pat bound 64
+    if ne get srv_req add off i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn req_istarts off ulong pat view uchar * to bool
+  n = get srv_reql 0
+  if gt add off len pat n
+    ret false
+  end
+  for i ulong len pat bound 64
+    if ne to_low get srv_req add off i get pat i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn find_hdr_end to ulong
+  n = get srv_reql 0
+  if lt n ulong 4
+    ret ulong 0
+  end
+  for i ulong sub n ulong 3 bound 40960
+    if eq get srv_req i uchar 13
+      if eq get srv_req add i ulong 1 uchar 10
+        if eq get srv_req add i ulong 2 uchar 13
+          if eq get srv_req add i ulong 3 uchar 10
+            ret add i ulong 4
+          end
+        end
+      end
+    end
+  end
+  ret ulong 0
+end
+
+fn skip_ws off ulong hi ulong to ulong
+  j = off
+  while lt j hi bound 128
+    c = get srv_req j
+    if and ne c uchar 32 ne c uchar 9
+      ret j
+    end
+    j = add j ulong 1
+  end
+  ret j
+end
+
+fn parse_u64_req off ulong hi ulong to ulong
+  j = skip_ws off hi
+  val = ulong 0
+  while lt j hi bound 32
+    c = get srv_req j
+    if and ge c uchar 48 le c uchar 57
+      if lt val ulong 100000000
+        val = add mul val ulong 10 ulong sub c uchar 48
+      end
+      j = add j ulong 1
+    else
+      break
+    end
+  end
+  ret val
+end
+
+fn parse_cl hend ulong to ulong
+  i = ulong 0
+  while lt i hend bound 40960
+    if req_istarts i t_h_cl
+      ret parse_u64_req add i len t_h_cl hend
+    end
+    while lt i hend bound 40960
+      c = get srv_req i
+      i = add i ulong 1
+      if eq c uchar 10
+        break
+      end
+    end
+  end
+  ret ulong 0
+end
+
+fn copy_hdr_stdin off ulong hend ulong to void
+  j = skip_ws off hend
+  put lam_inl 0 ulong 0
+  while lt j hend bound 16384
+    c = get srv_req j
+    if or eq c uchar 13 eq c uchar 10
+      break
+    end
+    cur = get lam_inl 0
+    if lt cur LAM_IN_CAP
+      put lam_in cur c
+      put lam_inl 0 add cur ulong 1
+    end
+    j = add j ulong 1
+  end
+  put srv_opt OPT_HAS_HDR_IN ulong 1
+end
+
+fn parse_lambda_hdrs hend ulong to void
+  put srv_opt OPT_MEMO ulong 1
+  put srv_opt OPT_FAULT ulong 0
+  put srv_opt OPT_HAS_HDR_IN ulong 0
+  put srv_opt OPT_CLUSTER ulong 99
+  put lam_inl 0 ulong 0
+  i = ulong 0
+  while lt i hend bound 40960
+    if req_istarts i t_h_stdin
+      copy_hdr_stdin add i len t_h_stdin hend
+    end
+    if req_istarts i t_h_memo
+      put srv_opt OPT_MEMO parse_u64_req add i len t_h_memo hend
+    end
+    if req_istarts i t_h_fault
+      put srv_opt OPT_FAULT parse_u64_req add i len t_h_fault hend
+    end
+    if req_istarts i t_h_clus
+      j = skip_ws add i len t_h_clus hend
+      if req_istarts j t_s_x925
+        put srv_opt OPT_CLUSTER PIN_MODE_X925
+      else
+        if req_istarts j t_s_a725
+          put srv_opt OPT_CLUSTER PIN_MODE_A725
+        end
+      end
+    end
+    while lt i hend bound 40960
+      c = get srv_req i
+      i = add i ulong 1
+      if eq c uchar 10
+        break
+      end
+    end
+  end
+end
+
+note ---- JSON & raw body extraction ----
+
+fn find_json_key lo ulong hi ulong pat view uchar * to ulong
+  pl = len pat
+  if lt hi add lo pl
+    ret ulong 0
+  end
+  lim = add sub hi pl ulong 1
+  i = lo
+  while lt i lim bound 40960
+    if req_starts i pat
+      j = add i pl
+      while lt j hi bound 64
+        c = get srv_req j
+        if eq c uchar 58
+          ret add j ulong 1
+        end
+        j = add j ulong 1
+      end
+    end
+    i = add i ulong 1
+  end
+  ret ulong 0
+end
+
+fn decode_jstr_to_src off ulong hi ulong to void
+  put lam_srcl 0 ulong 0
+  i = skip_ws off hi
+  if ge i hi
+    ret
+  end
+  if ne get srv_req i uchar 34
+    ret
+  end
+  i = add i ulong 1
+  while lt i hi bound 40960
+    c = get srv_req i
+    i = add i ulong 1
+    if eq c uchar 34
+      ret
+    end
+    b = c
+    if eq c uchar 92
+      if lt i hi
+        e = get srv_req i
+        i = add i ulong 1
+        if eq e uchar 110
+          b = uchar 10
+        else
+          if eq e uchar 114
+            b = uchar 13
+          else
+            if eq e uchar 116
+              b = uchar 9
+            else
+              b = e
+            end
+          end
+        end
+      end
+    end
+    cur = get lam_srcl 0
+    if lt cur LAM_SRC_CAP
+      put lam_src cur b
+      put lam_srcl 0 add cur ulong 1
+    end
+  end
+end
+
+fn decode_jstr_to_in off ulong hi ulong to void
+  put lam_inl 0 ulong 0
+  i = skip_ws off hi
+  if ge i hi
+    ret
+  end
+  if ne get srv_req i uchar 34
+    ret
+  end
+  i = add i ulong 1
+  while lt i hi bound 40960
+    c = get srv_req i
+    i = add i ulong 1
+    if eq c uchar 34
+      ret
+    end
+    b = c
+    if eq c uchar 92
+      if lt i hi
+        e = get srv_req i
+        i = add i ulong 1
+        if eq e uchar 110
+          b = uchar 10
+        else
+          if eq e uchar 114
+            b = uchar 13
+          else
+            if eq e uchar 116
+              b = uchar 9
+            else
+              b = e
+            end
+          end
+        end
+      end
+    end
+    cur = get lam_inl 0
+    if lt cur LAM_IN_CAP
+      put lam_in cur b
+      put lam_inl 0 add cur ulong 1
+    end
+  end
+end
+
+fn find_delim lo ulong hi ulong to ulong
+  dl = len t_delim
+  if lt hi add lo dl
+    ret ulong 0
+  end
+  lim = add sub hi dl ulong 1
+  i = lo
+  while lt i lim bound 40960
+    if req_starts i t_delim
+      ret i
+    end
+    i = add i ulong 1
+  end
+  ret ulong 0
+end
+
+fn parse_json_body p0 ulong hi ulong to void
+  ck = find_json_key p0 hi t_jk_code
+  if gt ck ulong 0
+    decode_jstr_to_src ck hi
+  end
+  ik = find_json_key p0 hi t_jk_stdin
+  if gt ik ulong 0
+    decode_jstr_to_in ik hi
+  end
+  mk = find_json_key p0 hi t_jk_memo
+  if gt mk ulong 0
+    mj = skip_ws mk hi
+    if req_istarts mj t_s_false
+      put srv_opt OPT_MEMO ulong 0
+    else
+      if req_istarts mj t_s_true
+        put srv_opt OPT_MEMO ulong 1
+      else
+        put srv_opt OPT_MEMO parse_u64_req mj hi
+      end
+    end
+  end
+  fk = find_json_key p0 hi t_jk_fault
+  if gt fk ulong 0
+    put srv_opt OPT_FAULT parse_u64_req fk hi
+  end
+end
+
+fn parse_raw_body boff ulong hi ulong to void
+  dpos = find_delim boff hi
+  src_hi = hi
+  if gt dpos ulong 0
+    src_hi = dpos
+    if eq get srv_opt OPT_HAS_HDR_IN ulong 0
+      k = add dpos len t_delim
+      while lt k hi bound 16384
+        cur = get lam_inl 0
+        if lt cur LAM_IN_CAP
+          put lam_in cur get srv_req k
+          put lam_inl 0 add cur ulong 1
+        end
+        k = add k ulong 1
+      end
+    end
+  end
+  i = boff
+  while lt i src_hi bound 16384
+    cur = get lam_srcl 0
+    if lt cur LAM_SRC_CAP
+      put lam_src cur get srv_req i
+      put lam_srcl 0 add cur ulong 1
+    end
+    i = add i ulong 1
+  end
+end
+
+fn parse_req_body boff ulong hi ulong to void
+  put lam_srcl 0 ulong 0
+  if ge boff hi
+    ret
+  end
+  p0 = skip_ws boff hi
+  if lt p0 hi
+    if eq get srv_req p0 uchar 123
+      parse_json_body p0 hi
+      ret
+    end
+  end
+  parse_raw_body boff hi
+end
+
+note ---- JSON response renderers ----
+
+fn render_invoke_json blocked bool to void
+  sr_reset
+  if blocked
+    sr_txt t_j_ok_f
+  else
+    sr_txt t_j_ok_t
+  end
+  sr_txt t_j_mhit
+  if ne get lam_st MS_LAST_MEMO_HIT ulong 0
+    sr_txt t_s_true
+  else
+    sr_txt t_s_false
+  end
+  sr_txt t_j_crc
+  sr_u64 get lam_st MS_LAST_COMP_RC
+  rrc = get lam_st MS_LAST_RUN_RC
+  sig = ulong 0
+  trp = ulong 0
+  if ge rrc ulong 1000
+    sig = sub rrc ulong 1000
+  else
+    if and ge rrc ulong 101 le rrc ulong 114
+      trp = sub rrc ulong 100
+    end
+  end
+  sr_txt t_j_rrc
+  sr_u64 rrc
+  sr_txt t_j_sig
+  sr_u64 sig
+  sr_txt t_j_trap
+  sr_u64 trp
+  sr_txt t_j_binb
+  sr_u64 get lam_st MS_LAST_BIN_B
+  sr_txt t_j_cus
+  sr_u64 get lam_st MS_LAST_COMP_US
+  sr_txt t_j_rus
+  sr_u64 get lam_st MS_LAST_RUN_US
+  sr_txt t_j_tus
+  sr_u64 get lam_st MS_LAST_TOT_US
+  sr_txt t_j_mkey
+  sr_hex_key
+  sr_txt t_j_osha
+  sr_hex_osha
+  sr_txt t_j_proof
+  sr_hex_proof
+  sr_txt t_j_sout
+  sr_j_rout
+  sr_txt t_j_serr
+  sr_j_rerr
+  sr_txt t_j_cerr
+  sr_j_cerr
+  sr_txt t_j_end
+end
+
+fn render_bft_json verd ulong to void
+  sr_reset
+  sr_txt t_jb_0
+  if le verd ulong 2
+    sr_txt t_s_true
+  else
+    sr_txt t_s_false
+  end
+  sr_txt t_jb_1
+  if eq verd ulong 1
+    sr_txt t_jb_v4
+  else
+    if eq verd ulong 2
+      sr_txt t_jb_v3
+    else
+      sr_txt t_jb_vh
+    end
+  end
+  sr_txt t_jb_2
+  sr_u64 get lam_st MS_BFT_AGREE
+  sr_txt t_jb_3
+  sr_u64 get lam_st MS_BFT_QUAR
+  sr_txt t_jb_4
+  sr_u64 get lam_st MS_LAST_BIN_B
+  sr_txt t_jb_5
+  sr_u64 get lam_st MS_LAST_COMP_US
+  sr_txt t_jb_6
+  sr_u64 get lam_st MS_BFT_US
+  sr_txt t_jb_7
+  sr_u64 get lam_st MS_LAST_RUN_RC
+  sr_txt t_jb_8
+  sr_hex_key
+  sr_txt t_jb_9
+  sr_hex_proof
+  sr_txt t_jb_10
+  sr_j_rout
+  sr_txt t_j_end
+end
+
+fn render_metrics_json to void
+  sr_reset
+  sr_txt t_jm_0
+  sr_u64 get lam_st MS_TOTAL
+  sr_txt t_jm_1
+  sr_u64 get lam_st MS_COLD
+  sr_txt t_jm_2
+  sr_u64 get lam_st MS_MEMO_HITS
+  sr_txt t_jm_3
+  sr_u64 get lam_st MS_MEMO_MISSES
+  sr_txt t_jm_4
+  slots = get lam_m_cnt 0
+  if gt slots LAM_MEMO_CAP
+    slots = LAM_MEMO_CAP
+  end
+  sr_u64 slots
+  sr_txt t_jm_5
+  sr_u64 div get lam_st MS_MEMO_SAVED_NS ulong 1000
+  sr_txt t_jm_6
+  sr_u64 get lam_st MS_BFT_RUNS
+  sr_txt t_jm_7
+  sr_u64 get lam_st MS_BFT_PASS
+  sr_txt t_jm_8
+  sr_u64 get lam_st MS_BFT_HEAL
+  sr_txt t_jm_9
+  sr_u64 get lam_st MS_BFT_HALT
+  sr_txt t_jm_10
+  sr_u64 get lam_st MS_BLOCKED
+  sr_txt t_jm_11
+  sr_u64 get lam_st MS_LAST_BIN_B
+  sr_txt t_jm_12
+  sr_u64 lam_read_peak_rss_kb
+  sr_txt t_jm_13
+  sr_u64 lam_lat_pct ulong 50
+  sr_txt t_jm_14
+  sr_u64 lam_lat_pct ulong 99
+  sr_txt t_jm_15
+  sr_u64 get lam_st MS_X925_RUNS
+  sr_txt t_jm_16
+  sr_u64 get lam_st MS_A725_RUNS
+  sr_txt t_jm_17
+  sr_u64 get lam_st MS_SINGLE_RUNS
+  sr_txt t_jm_18
+  cn = cpunow
+  if lt cn long 0
+    cn = long 0
+  end
+  sr_u64 ulong cn
+  sr_txt t_jm_19
+end
+
+note ---- socket I/O ----
+
+fn send_hdr fd int to void
+  n = get srv_hdrl 0
+  off = ulong 0
+  dl = add long monons SRV_IO_TMO
+  while lt off n bound 10000
+    left = sub dl long monons
+    if le left long 0
+      ret
+    end
+    w = waitio fd int 4 left
+    if le w long 0
+      if eq w long -4
+        continue
+      end
+      ret
+    end
+    k = send fd srv_hdr off sub n off int 16384
+    if lt k long 0
+      if or eq k long -4 eq k long -11
+        continue
+      end
+      ret
+    end
+    if eq k long 0
+      ret
+    end
+    off = add off ulong k
+  end
+end
+
+fn send_body fd int to void
+  n = get srv_respl 0
+  off = ulong 0
+  dl = add long monons SRV_IO_TMO
+  while lt off n bound 100000
+    left = sub dl long monons
+    if le left long 0
+      ret
+    end
+    w = waitio fd int 4 left
+    if le w long 0
+      if eq w long -4
+        continue
+      end
+      ret
+    end
+    k = send fd srv_resp off sub n off int 16384
+    if lt k long 0
+      if or eq k long -4 eq k long -11
+        continue
+      end
+      ret
+    end
+    if eq k long 0
+      ret
+    end
+    off = add off ulong k
+  end
+end
+
+fn send_json fd int scode ulong to void
+  shd_reset
+  if eq scode ulong 400
+    shd_txt t_srv_400
+  else
+    if eq scode ulong 403
+      shd_txt t_srv_403
+    else
+      if eq scode ulong 404
+        shd_txt t_srv_404
+      else
+        if eq scode ulong 405
+          shd_txt t_srv_405
+        else
+          if eq scode ulong 409
+            shd_txt t_srv_409
+          else
+            shd_txt t_srv_200
+          end
+        end
+      end
+    end
+  end
+  shd_crlf
+  shd_txt t_srv_ct_json
+  shd_crlf
+  shd_txt t_srv_cc_no
+  shd_crlf
+  shd_txt t_srv_cl_pre
+  shd_u64 get srv_respl 0
+  shd_crlf
+  shd_txt t_srv_conn_cl
+  shd_crlf
+  shd_crlf
+  send_hdr fd
+  send_body fd
+end
+
+fn read_http_req fd int to bool
+  put srv_reql 0 ulong 0
+  dl = add long monons SRV_IO_TMO
+  hend = ulong 0
+  need = ulong 0
+  for it ulong 10000 bound 10000
+    n = get srv_reql 0
+    if eq hend ulong 0
+      h = find_hdr_end
+      if gt h ulong 0
+        hend = h
+        cl = parse_cl hend
+        need = add hend cl
+        if gt need SRV_MAX_REQ
+          need = SRV_MAX_REQ
+        end
+        if ge n need
+          ret true
+        end
+      end
+    else
+      if ge n need
+        ret true
+      end
+    end
+    if ge n SRV_MAX_REQ
+      ret gt hend ulong 0
+    end
+    left = sub dl long monons
+    if le left long 0
+      ret gt hend ulong 0
+    end
+    w = waitio fd int 1 left
+    if le w long 0
+      if eq w long -4
+        continue
+      end
+      ret gt hend ulong 0
+    end
+    r = recv fd srv_req n sub SRV_MAX_REQ n int 0
+    if lt r long 0
+      if or eq r long -4 eq r long -11
+        continue
+      end
+      ret gt hend ulong 0
+    end
+    if eq r long 0
+      ret gt hend ulong 0
+    end
+    put srv_reql 0 add n ulong r
+  end
+  ret gt hend ulong 0
+end
+
+fn apply_req_cluster to void
+  if ne get lam_pin_lock 0 ulong 0
+    ret
+  end
+  c = get srv_opt OPT_CLUSTER
+  if le c PIN_MODE_A725
+    put lam_pin_mode 0 c
+  end
+end
+
+fn handle_post_invoke fd int is_bft bool hend ulong to void
+  parse_lambda_hdrs hend
+  parse_req_body hend get srv_reql 0
+  if eq get lam_srcl 0 ulong 0
+    sr_reset
+    sr_txt t_empty_err
+    send_json fd ulong 400
+    ret
+  end
+  apply_req_cluster
+  if is_bft
+    verd = lam_invoke_bft get srv_opt OPT_FAULT
+    render_bft_json verd
+    if le verd ulong 2
+      send_json fd ulong 200
+    else
+      send_json fd ulong 409
+    end
+    ret
+  end
+  use_m = ne get srv_opt OPT_MEMO ulong 0
+  rc = lam_invoke use_m
+  crc = get lam_st MS_LAST_COMP_RC
+  rrc = get lam_st MS_LAST_RUN_RC
+  blk = lam_is_blocked_rc crc rrc
+  render_invoke_json blk
+  if ne crc ulong 0
+    send_json fd ulong 400
+    ret
+  end
+  if blk
+    send_json fd ulong 403
+    ret
+  end
+  send_json fd ulong 200
+end
+
+fn serve_conn fd int to void
+  if not read_http_req fd
+    ret
+  end
+  is_get = req_starts ulong 0 t_m_get
+  is_post = req_starts ulong 0 t_m_post
+  if and not is_get not is_post
+    sr_reset
+    sr_txt t_405_body
+    send_json fd ulong 405
+    ret
+  end
+  if is_get
+    if req_starts ulong 4 t_p_health
+      sr_reset
+      sr_txt t_health_body
+      send_json fd ulong 200
+      ret
+    end
+    if req_starts ulong 4 t_p_metrics
+      render_metrics_json
+      send_json fd ulong 200
+      ret
+    end
+    sr_reset
+    sr_txt t_404_body
+    send_json fd ulong 404
+    ret
+  end
+  hend = find_hdr_end
+  if eq hend ulong 0
+    sr_reset
+    sr_txt t_empty_err
+    send_json fd ulong 400
+    ret
+  end
+  if req_starts ulong 5 t_p_inv_bft
+    handle_post_invoke fd true hend
+    ret
+  end
+  if req_starts ulong 5 t_p_inv
+    handle_post_invoke fd false hend
+    ret
+  end
+  sr_reset
+  sr_txt t_404_body
+  send_json fd ulong 404
+end
+
+note ---- CLI config & listener ----
+
+fn parse_arg_u64 n ulong to ulong
+  val = ulong 0
+  i = ulong 0
+  while lt i n bound 32
+    c = get srv_argbuf i
+    if and ge c uchar 48 le c uchar 57
+      val = add mul val ulong 10 ulong sub c uchar 48
+    else
+      break
+    end
+    i = add i ulong 1
+  end
+  ret val
+end
+
+fn init_cli_pin to void
+  k3 = argread 3 srv_argbuf ulong 0 ulong 64
+  if le k3 long 0
+    ret
+  end
+  c0 = get srv_argbuf 0
+  if eq c0 uchar 120
+    lam_set_pin PIN_MODE_X925 ulong 6 ulong 0
+    ret
+  end
+  if eq c0 uchar 97
+    lam_set_pin PIN_MODE_A725 ulong 0 ulong 0
+    ret
+  end
+  cid = parse_arg_u64 ulong k3
+  lam_set_pin PIN_MODE_SINGLE cid ulong 1
+  pr = lam_pin_current
+end
+
+fn init_cli to void
+  put srv_port 0 SRV_DEF_PORT
+  ac = argcnt
+  if gt ac long 1
+    k = argread 1 srv_argbuf ulong 0 ulong 64
+    if gt k long 0
+      p = parse_arg_u64 ulong k
+      if and ge p ulong 1024 le p ulong 65535
+        put srv_port 0 p
+      end
+    end
+  end
+  if gt ac long 2
+    k2 = argread 2 lam_omc ulong 0 ulong 511
+    if gt k2 long 0
+      put lam_omcl 0 ulong k2
+    end
+  end
+  if gt ac long 3
+    init_cli_pin
+  end
+end
+
+fn make_listener to long
+  fd = socknew int 2 int 526337 int 0
+  if lt fd long 0
+    ret fd
+  end
+  one = new uchar 4 0
+  put one 0 uchar 1
+  r = sockopt int fd int 1 int 2 one ulong 0 ulong 4
+  port = get srv_port 0
+  a = new uchar 16 0
+  put a 0 uchar 2
+  put a 2 uchar and shr port ulong 8 ulong 255
+  put a 3 uchar and port ulong 255
+  put a 4 uchar and shr SRV_IP uint 24 uint 255
+  put a 5 uchar and shr SRV_IP uint 16 uint 255
+  put a 6 uchar and shr SRV_IP uint 8 uint 255
+  put a 7 uchar and SRV_IP uint 255
+  if eq r long 0
+    r = bind int fd a ulong 0 ulong 16
+  end
+  if eq r long 0
+    r = listen int fd int 64
+  end
+  if ne r long 0
+    x = fclose int fd
+    ret r
+  end
+  ret fd
+end
+
+fn log_started to void
+  x = write int 2 t_srv_started ulong 0 len t_srv_started
+  buf = new uchar 24 0
+  p = ulong 24
+  n = get srv_port 0
+  while gt n ulong 0 bound 24
+    p = sub p ulong 1
+    put buf p uchar add ulong 48 rem n ulong 10
+    n = div n ulong 10
+  end
+  x = write int 2 buf p sub ulong 24 p
+  x = write int 2 t_srv_nl ulong 0 len t_srv_nl
+end
+
+fn main to int
+  lam_init
+  init_cli
+  lfd = make_listener
+  if lt lfd long 0
+    x = write int 2 t_srv_bind_err ulong 0 len t_srv_bind_err
+    ret int 2
+  end
+  log_started
+  for it ulong 4000000000 bound 4000000000
+    w = waitio int lfd int 1 long 1000000000
+    if gt w long 0
+      cfd = accept int lfd int 526336
+      if ge cfd long 0
+        serve_conn int cfd
+        x = fclose int cfd
+      end
+    end
+  end
+  ret int 0
+end

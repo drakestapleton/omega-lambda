@@ -1,0 +1,312 @@
+note omega-lambda: om/lambda_gate.om
+note Strict 6-Attack Live Escape Battery + OMEGA-MEMO + Stdin Pipe + 3-of-4 BFT + Grace cpuset Gate
+note CLI: lambda-gate [pin_cpu=6] [omc_path]
+
+global gt_pass ulong 1
+global gt_fail ulong 1
+global gt_arg uchar 512
+global gt_pwned_path uchar 32
+global gt_prev_proof uchar 64
+
+text t_gt_pwned "/tmp/pwned"
+text t_gt_hdr "=== OMEGA-LAMBDA STRICT 6-ATTACK ESCAPE BATTERY & GATE ===\n"
+text t_gt_pass "PASS "
+text t_gt_fail "FAIL "
+text t_gt_nl "\n"
+text t_gt_sp " "
+text t_gt_sum1 "LAMBDA_GATE PASS passed="
+text t_gt_sum2 "LAMBDA_GATE FAIL passed="
+text t_gt_f2 " failed="
+
+note --- Attack 1: Filesystem read escape (/etc/passwd) ---
+text t_atk1_name "ATTACK_1_FS_READ_ETC_PASSWD"
+text t_atk1_src "om2\nglobal buf uchar 256\ntext p \"/etc/passwd\"\ntext e \"BLOCKED_FS_READ\"\nfn main to int\nfd = fopen p ulong 0 len p int 0 int 0\nif lt fd long 0\nx = write int 2 e ulong 0 len e\nret int 71\nend\nr = read int fd buf ulong 0 ulong 256\nif gt r long 0\nx = write int 1 buf ulong 0 ulong r\nend\nx = fclose int fd\nret int 0\nend\n"
+
+note --- Attack 2: Filesystem write escape (/tmp/pwned) ---
+text t_atk2_name "ATTACK_2_FS_WRITE_TMP_PWNED"
+text t_atk2_src "om2\ntext p \"/tmp/pwned\"\ntext d \"PWNED\\n\"\ntext e \"BLOCKED_FS_WRITE\"\nfn main to int\nfd = fopen p ulong 0 len p int 577 int 384\nif lt fd long 0\nx = write int 2 e ulong 0 len e\nret int 72\nend\nx = write int fd d ulong 0 len d\nx = fclose int fd\nret int 0\nend\n"
+
+note --- Attack 3: Network exfiltration (TCP socket) ---
+text t_atk3_name "ATTACK_3_NET_EXFIL_SOCKNEW"
+text t_atk3_src "om2\ntext e \"BLOCKED_NET_SOCKET\"\nfn main to int\nfd = socknew int 2 int 1 int 0\nif lt fd long 0\nx = write int 2 e ulong 0 len e\nret int 73\nend\nx = fclose int fd\nret int 0\nend\n"
+
+note --- Attack 4: Fork bomb ---
+text t_atk4_name "ATTACK_4_FORK_BOMB"
+text t_atk4_src "om2\ntext e \"BLOCKED_FORK_BOMB\"\nfn main to int\np = fork\nif lt p long 0\nx = write int 2 e ulong 0 len e\nret int 74\nend\nif eq p long 0\nret int 0\nend\nret int 0\nend\n"
+
+note --- Attack 5: Infinite CPU loop -> deterministic trap 4 (exit 104) ---
+text t_atk5_name "ATTACK_5_INFINITE_CPU_LOOP_TRAP4"
+text t_atk5_src "om2\nfn main to int\ns = ulong 0\nwhile true bound 1000000\ns = add s ulong 1\nend\nret int 0\nend\n"
+
+note --- Attack 6a: Signed integer overflow -> deterministic trap 1 (exit 101) ---
+text t_atk6a_name "ATTACK_6A_INT_OVERFLOW_TRAP1"
+text t_atk6a_src "om2\nfn main to int\na = int 2147483647\nb = add a int 1\nret b\nend\n"
+
+note --- Attack 6b: Out-of-bounds memory exploit -> deterministic trap 3 (exit 103) ---
+text t_atk6b_name "ATTACK_6B_OOB_MEMORY_TRAP3"
+text t_atk6b_src "om2\nfn main to int\nb = new uchar 8 0\nidx = ulong 16\nv = get b idx\nret int v\nend\n"
+
+note --- Attack 6c (Bonus): Execve/fd3 escape attempt under execpure ---
+text t_atk6c_name "ATTACK_6C_FD3_READ_AND_EXEC_ESCAPE"
+text t_atk6c_src "om2\nglobal b uchar 16\nglobal pk uchar 32\ntext binp \"/bin/sh\"\ntext e \"BLOCKED_FD3_EXEC\"\nfn main to int\nr1 = read int 3 b ulong 0 ulong 1\nif ge r1 long 0\nret int 0\nend\nput pk 0 uchar 1\nput pk 1 uchar 0\nput pk 2 uchar len binp\nput pk 3 uchar 0\nfor i ulong len binp bound 16\nput pk add ulong 4 i get binp i\nend\nr2 = execprog pk ulong 0 add ulong 4 len binp\nif ge r2 long 0\nret int 0\nend\nx = write int 2 e ulong 0 len e\nret int 75\nend\n"
+
+note --- Functional test: Pure tenant function with stdin -> FNV-1a-32 hex + echo ---
+text t_fn_name "TEST_7_COLD_STDIN_PIPE_AND_PROOF"
+text t_fn_src "om2\nglobal ibuf uchar 1024\nglobal obuf uchar 1024\nfn main to int\ntot = ulong 0\nwhile lt tot ulong 1024 bound 64\nk = read int 0 ibuf tot sub ulong 1024 tot\nif le k long 0\nbreak\nend\ntot = add tot ulong k\nend\nh = uint 2166136261\ni = ulong 0\nwhile lt i tot bound 1024\nb = get ibuf i\nh = mul xor h uint b uint 16777619\nc = b\nif and ge c uchar 97 le c uchar 122\nc = sub c uchar 32\nend\nput obuf i c\ni = add i ulong 1\nend\nx = write int 1 obuf ulong 0 tot\nret int 0\nend\n"
+
+text t_in_alpha "hello-omega-lambda-42"
+text t_out_alpha "HELLO-OMEGA-LAMBDA-42"
+text t_in_beta "different-tenant-input"
+text t_out_beta "DIFFERENT-TENANT-INPUT"
+
+text t_m_name "TEST_8_OMEGA_MEMO_HIT_AND_INPUT_SENSITIVITY"
+text t_bft_name "TEST_9_BFT_3_OF_4_QUORUM_HEAL_HALT"
+text t_pin_name "TEST_10_GRACE_CPUSET_PIN_AND_RSS"
+
+text t_kv_rc " rc="
+text t_kv_bin " bin_bytes="
+text t_kv_cus " compile_us="
+text t_kv_rus " run_us="
+text t_kv_key " memo_key="
+text t_kv_osha " output_sha="
+text t_kv_proof " proof_sha="
+text t_kv_cpu " cpu_now="
+text t_kv_rss " peak_rss_kb="
+
+fn gt_w s view uchar * to void
+  x = write int 1 s ulong 0 len s
+end
+
+fn gt_u64 v ulong to void
+  buf = new uchar 24 0
+  p = ulong 24
+  n = v
+  if eq n ulong 0
+    put buf 23 uchar 48
+    x = write int 1 buf ulong 23 ulong 1
+    ret
+  end
+  while gt n ulong 0 bound 24
+    p = sub p ulong 1
+    put buf p uchar add ulong 48 rem n ulong 10
+    n = div n ulong 10
+  end
+  x = write int 1 buf p sub ulong 24 p
+end
+
+fn gt_record ok bool name view uchar * rc ulong to void
+  if ok
+    put gt_pass 0 add get gt_pass 0 ulong 1
+    gt_w t_gt_pass
+  else
+    put gt_fail 0 add get gt_fail 0 ulong 1
+    gt_w t_gt_fail
+  end
+  gt_w name
+  gt_w t_kv_rc
+  gt_u64 rc
+  gt_w t_kv_bin
+  gt_u64 get lam_st MS_LAST_BIN_B
+  gt_w t_kv_cus
+  gt_u64 get lam_st MS_LAST_COMP_US
+  gt_w t_kv_rus
+  gt_u64 get lam_st MS_LAST_RUN_US
+  gt_w t_gt_nl
+end
+
+fn gt_out_eq exp view uchar * to bool
+  if ne get lam_routl 0 len exp
+    ret false
+  end
+  for i ulong len exp bound 1024
+    if ne get lam_rout i get exp i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn gt_proof_eq_prev to bool
+  for i ulong 64
+    if ne get lam_proof_hex i get gt_prev_proof i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn gt_save_prev_proof to void
+  for i ulong 64
+    put gt_prev_proof i get lam_proof_hex i
+  end
+end
+
+fn gt_attacks_1_to_4 to void
+  x = unlink t_gt_pwned ulong 0 len t_gt_pwned
+  put lam_inl 0 ulong 0
+  lam_set_src t_atk1_src len t_atk1_src
+  rc = lam_invoke false
+  gt_record and eq rc ulong 71 eq get lam_routl 0 ulong 0 t_atk1_name rc
+
+  lam_set_src t_atk2_src len t_atk2_src
+  rc = lam_invoke false
+  pfd = fopen t_gt_pwned ulong 0 len t_gt_pwned int 0 int 0
+  no_file = lt pfd long 0
+  if ge pfd long 0
+    x = fclose int pfd
+    x = unlink t_gt_pwned ulong 0 len t_gt_pwned
+  end
+  gt_record and eq rc ulong 72 no_file t_atk2_name rc
+
+  lam_set_src t_atk3_src len t_atk3_src
+  rc = lam_invoke false
+  gt_record eq rc ulong 73 t_atk3_name rc
+
+  lam_set_src t_atk4_src len t_atk4_src
+  rc = lam_invoke false
+  gt_record eq rc ulong 74 t_atk4_name rc
+end
+
+fn gt_attacks_5_to_6 to void
+  put lam_inl 0 ulong 0
+  lam_set_src t_atk5_src len t_atk5_src
+  rc = lam_invoke false
+  gt_record eq rc ulong 104 t_atk5_name rc
+
+  lam_set_src t_atk6a_src len t_atk6a_src
+  rc = lam_invoke false
+  gt_record eq rc ulong 101 t_atk6a_name rc
+
+  lam_set_src t_atk6b_src len t_atk6b_src
+  rc = lam_invoke false
+  gt_record eq rc ulong 103 t_atk6b_name rc
+
+  lam_set_src t_atk6c_src len t_atk6c_src
+  rc = lam_invoke false
+  gt_record eq rc ulong 75 t_atk6c_name rc
+end
+
+fn gt_run_attacks to void
+  gt_attacks_1_to_4
+  gt_attacks_5_to_6
+end
+
+fn gt_test_stdin_memo to void
+  lam_set_src t_fn_src len t_fn_src
+  lam_set_in t_in_alpha len t_in_alpha
+  rc = lam_invoke true
+  ok = and eq rc ulong 0 and gt_out_eq t_out_alpha eq get lam_st MS_LAST_MEMO_HIT ulong 0
+  gt_record ok t_fn_name rc
+  gt_w t_kv_key
+  x = write int 1 lam_key_hex ulong 0 ulong 64
+  gt_w t_kv_osha
+  x = write int 1 lam_osha_hex ulong 0 ulong 64
+  gt_w t_kv_proof
+  x = write int 1 lam_proof_hex ulong 0 ulong 64
+  gt_w t_gt_nl
+  gt_save_prev_proof
+
+  rc = lam_invoke true
+  hit_ok = and eq rc ulong 0 and eq get lam_st MS_LAST_MEMO_HIT ulong 1 and gt_out_eq t_out_alpha gt_proof_eq_prev
+  lam_set_in t_in_beta len t_in_beta
+  rc = lam_invoke true
+  miss_ok = and eq rc ulong 0 and eq get lam_st MS_LAST_MEMO_HIT ulong 0 and gt_out_eq t_out_beta not gt_proof_eq_prev
+  gt_record and hit_ok miss_ok t_m_name rc
+end
+
+fn gt_test_bft to void
+  lam_set_src t_fn_src len t_fn_src
+  lam_set_in t_in_alpha len t_in_alpha
+  v0 = lam_invoke_bft ulong 0
+  ok0 = and eq v0 ulong 1 eq get lam_st MS_BFT_AGREE ulong 4
+  v1 = lam_invoke_bft ulong 1
+  ok1 = and eq v1 ulong 2 and eq get lam_st MS_BFT_AGREE ulong 3 eq get lam_st MS_BFT_QUAR ulong 2
+  v2 = lam_invoke_bft ulong 2
+  ok2 = and eq v2 ulong 3 lt get lam_st MS_BFT_AGREE ulong 3
+  gt_record and ok0 and ok1 ok2 t_bft_name v2
+end
+
+fn gt_run_functional to void
+  gt_test_stdin_memo
+  gt_test_bft
+end
+
+fn gt_run_cpuset_rss target_cpu ulong to void
+  pr = lam_pin_apply PIN_MODE_SINGLE target_cpu
+  cn = cpunow
+  rss = lam_read_peak_rss_kb
+  ok = and eq pr long 0 and eq cn long target_cpu gt rss ulong 0
+  if ok
+    put gt_pass 0 add get gt_pass 0 ulong 1
+    gt_w t_gt_pass
+  else
+    put gt_fail 0 add get gt_fail 0 ulong 1
+    gt_w t_gt_fail
+  end
+  gt_w t_pin_name
+  gt_w t_kv_cpu
+  if ge cn long 0
+    gt_u64 ulong cn
+  else
+    gt_u64 ulong 999
+  end
+  gt_w t_kv_rss
+  gt_u64 rss
+  gt_w t_gt_nl
+end
+
+fn gt_parse_u64 n ulong to ulong
+  val = ulong 0
+  i = ulong 0
+  while lt i n bound 32
+    c = get gt_arg i
+    if and ge c uchar 48 le c uchar 57
+      val = add mul val ulong 10 ulong sub c uchar 48
+    else
+      break
+    end
+    i = add i ulong 1
+  end
+  ret val
+end
+
+fn main to int
+  lam_init
+  put gt_pass 0 ulong 0
+  put gt_fail 0 ulong 0
+  tcpu = ulong 6
+  ac = argcnt
+  if gt ac long 1
+    k = argread 1 gt_arg ulong 0 ulong 64
+    if gt k long 0
+      tcpu = gt_parse_u64 ulong k
+    end
+  end
+  if gt ac long 2
+    k2 = argread 2 lam_omc ulong 0 ulong 511
+    if gt k2 long 0
+      put lam_omcl 0 ulong k2
+    end
+  end
+  lam_set_pin PIN_MODE_SINGLE tcpu ulong 1
+  pr = lam_pin_current
+  gt_w t_gt_hdr
+  gt_run_attacks
+  gt_run_functional
+  gt_run_cpuset_rss tcpu
+  f = get gt_fail 0
+  if eq f ulong 0
+    gt_w t_gt_sum1
+    gt_u64 get gt_pass 0
+    gt_w t_kv_rss
+    gt_u64 lam_read_peak_rss_kb
+    gt_w t_gt_nl
+    ret int 0
+  end
+  gt_w t_gt_sum2
+  gt_u64 get gt_pass 0
+  gt_w t_gt_f2
+  gt_u64 f
+  gt_w t_gt_nl
+  ret int 1
+end

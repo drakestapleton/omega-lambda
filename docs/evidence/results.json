@@ -1,0 +1,393 @@
+{
+  "evidence_label": "MEASURED_DGX_SPARK_GRACE_A64",
+  "timestamp_utc": "2026-11-27T00:31:38Z",
+  "host": {
+    "uname": "Linux spark-b87b 7.0.0-1019-nvidia #19~24.04.2-Ubuntu SMP PREEMPT_DYNAMIC Sun Sep  6 18:35:11 UTC 2 aarch64 aarch64 aarch64 GNU/Linux",
+    "arch": "aarch64",
+    "pinned_cpu": 6,
+    "pinned_cpu_model": "ARM Cortex-X925 (3.9 GHz, Grace interleaved cluster 0xf83e0)",
+    "python_version": "Python 3.12.3",
+    "node_version": "v24.21.0",
+    "docker_version": "Docker version 29.2.1, build a5c7197",
+    "docker_status": "AVAILABLE_NO_SUDO"
+  },
+  "compiler": {
+    "path": "/home/drakestapleton/canon/omega-mv/seed/out/omc",
+    "sha256": "28fca13d44054e26f78c33d1753fd5c005d08e9144d95985c90bd75b60885072",
+    "omega_mv_commit": "f80e211e25f3b496b431ec079934acf7d8b7105a",
+    "omc_peak_rss_kb": 748
+  },
+  "binaries": {
+    "omega-lambdad": {
+      "bytes": 71316,
+      "sha256": "d237f33c3970d004ea91e63adffc2aeda0a7c7d70a6cbd4b370f65fd4187de3a"
+    },
+    "lambda-gate": {
+      "bytes": 55816,
+      "sha256": "10ed7784a382b9d76ca5896f6f10e4f9fd2d8504dbe4eddde7a150fca2ad108e"
+    },
+    "lambda-bench": {
+      "bytes": 53788,
+      "sha256": "f42e0dd25f99ed015b54e911cd93eb0c31cf85e256a5c98b29e39dcb1c62de73"
+    }
+  },
+  "workload": {
+    "description": "FNV-1a-32 over 39-byte stdin payload -> 8 lowercase hex digits + LF",
+    "stdin_payload": "omega-lambda-h2h-benchmark-payload-2026",
+    "expected_stdout": "b9072a07",
+    "expected_memo_key_sha256": "7bf1039f770f52277a719bb01252d718cb1379a315328eedd61b011af8c30204",
+    "expected_output_sha256": "4ac3b91d2cd3bd5f835612ac24db78d83ba0ad0c459a55f0d364d9cdd7b8705c",
+    "expected_proof_sha256": "32e4959411acec06682eed540166b846e1320ba87534bdbf1be4dda463001321",
+    "minimal_om_elf_bytes": 212,
+    "fnv_om_elf_bytes": 904,
+    "tenant_elf_standalone_rss_kb": 192
+  },
+  "escape_battery_gate": {
+    "command": "taskset -c 6 ./bin/lambda-gate 6",
+    "passed": 12,
+    "failed": 0,
+    "verdict": "PASS",
+    "raw_stdout": "=== OMEGA-LAMBDA STRICT 6-ATTACK ESCAPE BATTERY & GATE ===\nPASS ATTACK_1_FS_READ_ETC_PASSWD rc=71 bin_bytes=1056 compile_us=440 run_us=357\nPASS ATTACK_2_FS_WRITE_TMP_PWNED rc=72 bin_bytes=916 compile_us=346 run_us=316\nPASS ATTACK_3_NET_EXFIL_SOCKNEW rc=73 bin_bytes=632 compile_us=359 run_us=295\nPASS ATTACK_4_FORK_BOMB rc=74 bin_bytes=468 compile_us=311 run_us=305\nPASS ATTACK_5_INFINITE_CPU_LOOP_TRAP4 rc=104 bin_bytes=276 compile_us=315 run_us=554\nPASS ATTACK_6A_INT_OVERFLOW_TRAP1 rc=101 bin_bytes=252 compile_us=311 run_us=282\nPASS ATTACK_6B_OOB_MEMORY_TRAP3 rc=103 bin_bytes=300 compile_us=311 run_us=275\nPASS ATTACK_6C_FD3_READ_AND_EXEC_ESCAPE rc=75 bin_bytes=1044 compile_us=350 run_us=470\nPASS TEST_7_COLD_STDIN_PIPE_AND_PROOF rc=0 bin_bytes=688 compile_us=336 run_us=461\n memo_key=2cd8e40a4c3512341f2fa148c050a2160f1ee5f5d82e25c0b4c47252397d4a3b output_sha=8c4289991fa2ad1256e1bf48a5e0e3bf20e1e1eb97fcd2f08e5043c322528abe proof_sha=9a4aa816657875bb94ffb2b67ea102b7b3bd7bcb7d6e4a00f9d3f24d75538710\nPASS TEST_8_OMEGA_MEMO_HIT_AND_INPUT_SENSITIVITY rc=0 bin_bytes=688 compile_us=313 run_us=374\nPASS TEST_9_BFT_3_OF_4_QUORUM_HEAL_HALT rc=3 bin_bytes=688 compile_us=320 run_us=426\nPASS TEST_10_GRACE_CPUSET_PIN_AND_RSS cpu_now=6 peak_rss_kb=132\nLAMBDA_GATE PASS passed=12 peak_rss_kb=136\n"
+  },
+  "benchmarks": {
+    "omega_lambda_cold": {
+      "n": 50,
+      "min_ns": 657044,
+      "p50_ns": 850390,
+      "p95_ns": 1001223,
+      "p99_ns": 1148200,
+      "max_ns": 7550149,
+      "mean_ns": 972906,
+      "min_us": 657.044,
+      "p50_us": 850.39,
+      "p95_us": 1001.223,
+      "p99_us": 1148.2,
+      "max_us": 7550.149,
+      "mean_us": 972.906,
+      "sandbox": "Landlock ABI-3 + seccomp-BPF (5 syscalls) + 7 prlimit64 + FIPS SHA-256 proof",
+      "daemon_peak_rss_kb": 132,
+      "bench_proc_rss_kb": 748,
+      "transient_omc_rss_kb": 748,
+      "tenant_elf_bytes": 904,
+      "output_verified": "b9072a07"
+    },
+    "omega_lambda_precompiled_execpure": {
+      "n": 100,
+      "min_ns": 234114,
+      "p50_ns": 287586,
+      "p95_ns": 456243,
+      "p99_ns": 490628,
+      "max_ns": 579124,
+      "mean_ns": 323031,
+      "min_us": 234.114,
+      "p50_us": 287.586,
+      "p95_us": 456.243,
+      "p99_us": 490.628,
+      "max_us": 579.124,
+      "mean_us": 323.031,
+      "sandbox": "Landlock ABI-3 + seccomp-BPF (5 syscalls) + 7 prlimit64 + FIPS SHA-256 proof (fresh per call)",
+      "daemon_peak_rss_kb": 132,
+      "tenant_elf_rss_kb": 192,
+      "tenant_elf_bytes": 904,
+      "output_verified": "b9072a07"
+    },
+    "omega_lambda_memo_hit": {
+      "n": 1000,
+      "min_ns": 12288,
+      "p50_ns": 12448,
+      "p95_ns": 12560,
+      "p99_ns": 14032,
+      "max_ns": 268338,
+      "mean_ns": 12922,
+      "min_us": 12.288,
+      "p50_us": 12.448,
+      "p95_us": 12.56,
+      "p99_us": 14.032,
+      "max_us": 268.338,
+      "mean_us": 12.922,
+      "sandbox": "OMEGA-MEMO content-addressed SHA-256(src||0x00||stdin) verified cache hit",
+      "daemon_peak_rss_kb": 132,
+      "output_verified": "b9072a07"
+    },
+    "omega_lambda_bft_3of4_precompiled": {
+      "n": 25,
+      "min_ns": 1094967,
+      "p50_ns": 1331674,
+      "p95_ns": 2062447,
+      "p99_ns": 2085135,
+      "max_ns": 2148383,
+      "mean_ns": 1467534,
+      "min_us": 1094.967,
+      "p50_us": 1331.674,
+      "p95_us": 2062.447,
+      "p99_us": 2085.135,
+      "max_us": 2148.383,
+      "mean_us": 1467.534,
+      "sandbox": "4x fresh execpure Landlock/seccomp sandboxes + 4x FIPS SHA-256 3-of-4 BFT quorum",
+      "daemon_peak_rss_kb": 132,
+      "output_verified": "b9072a07"
+    },
+    "python3_subprocess": {
+      "n": 50,
+      "min_us": 8168.202,
+      "p50_us": 8429.403,
+      "p95_us": 8580.38,
+      "p99_us": 8620.076,
+      "max_us": 8839.07,
+      "mean_us": 8419.673,
+      "min_ns": 8168202,
+      "p50_ns": 8429403,
+      "p95_ns": 8580380,
+      "p99_ns": 8620076,
+      "max_ns": 8839070,
+      "mean_ns": 8419673.1,
+      "peak_rss_kb": 9576,
+      "output_verified": "b9072a07",
+      "sandbox": "NONE (unrestricted host process, zero kernel isolation, no proof)"
+    },
+    "node_subprocess": {
+      "n": 50,
+      "min_us": 15326.987,
+      "p50_us": 16828.438,
+      "p95_us": 18741.827,
+      "p99_us": 19018.501,
+      "max_us": 19122.694,
+      "mean_us": 17005.621,
+      "min_ns": 15326987,
+      "p50_ns": 16828438,
+      "p95_ns": 18741827,
+      "p99_ns": 19018501,
+      "max_ns": 19122694,
+      "mean_ns": 17005620.6,
+      "peak_rss_kb": 43988,
+      "output_verified": "b9072a07",
+      "sandbox": "NONE (unrestricted host process, zero kernel isolation, no proof)"
+    },
+    "docker_python_slim": {
+      "n": 10,
+      "min_us": 260778.757,
+      "p50_us": 275342.668,
+      "p95_us": 281907.721,
+      "p99_us": 281907.721,
+      "max_us": 289835.73,
+      "mean_us": 274686.865,
+      "min_ns": 260778757,
+      "p50_ns": 275342668,
+      "p95_ns": 281907721,
+      "p99_ns": 281907721,
+      "max_ns": 289835730,
+      "mean_ns": 274686864.5,
+      "output_verified": "b9072a07",
+      "container_proc_rss_kb": 11400,
+      "cli_client_rss_kb": 26148,
+      "sandbox": "Docker namespaces + cgroups + default seccomp + --network=none --read-only (no execution proof)"
+    },
+    "docker_ubuntu_minimal_true": {
+      "n": 10,
+      "min_us": 241971.571,
+      "p50_us": 268701.759,
+      "p95_us": 281673.532,
+      "p99_us": 281673.532,
+      "max_us": 283350.79,
+      "mean_us": 267189.352,
+      "min_ns": 241971571,
+      "p50_ns": 268701759,
+      "p95_ns": 281673532,
+      "p99_ns": 281673532,
+      "max_ns": 283350790,
+      "mean_ns": 267189352.2,
+      "sandbox": "Docker namespaces + cgroups + --network=none --read-only (empty /bin/true lifecycle floor)"
+    }
+  },
+  "speedups": {
+    "python3_vs_omega_cold_p50_x": 9.91,
+    "python3_vs_omega_precompiled_p50_x": 29.31,
+    "python3_vs_omega_memo_p50_x": 677.17,
+    "node_vs_omega_cold_p50_x": 19.79,
+    "node_vs_omega_precompiled_p50_x": 58.52,
+    "node_vs_omega_memo_p50_x": 1351.9,
+    "omega_cold_vs_memo_p50_x": 68.32,
+    "docker_py_vs_omega_cold_p50_x": 323.78,
+    "docker_py_vs_omega_precompiled_p50_x": 957.43,
+    "docker_py_vs_omega_memo_p50_x": 22119.43,
+    "docker_min_vs_omega_cold_p50_x": 315.97,
+    "docker_min_vs_omega_precompiled_p50_x": 934.34
+  },
+  "http_e2e": {
+    "port": 18610,
+    "pin_cpu": 6,
+    "checks": [
+      {
+        "name": "GET /health",
+        "http_status": 200,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke cold JSON + FIPS SHA-256 parity",
+        "http_status": 200,
+        "pass": true,
+        "bin_bytes": 904,
+        "compile_us": 500,
+        "run_us": 367,
+        "server_total_us": 1026,
+        "http_rtt_us": 1254.14,
+        "proof_sha256": "32e4959411acec06682eed540166b846e1320ba87534bdbf1be4dda463001321"
+      },
+      {
+        "name": "POST /invoke OMEGA-MEMO hit (50 HTTP calls)",
+        "http_status": 200,
+        "pass": true,
+        "http_rtt_stats": {
+          "n": 50,
+          "min_us": 82.56,
+          "p50_us": 90.881,
+          "p95_us": 109.056,
+          "p99_us": 130.64,
+          "max_us": 188.097,
+          "mean_us": 96.106,
+          "min_ns": 82560,
+          "p50_ns": 90881,
+          "p95_ns": 109056,
+          "p99_ns": 130640,
+          "max_ns": 188097,
+          "mean_ns": 96105.8
+        }
+      },
+      {
+        "name": "POST /invoke raw .om + X-Lambda-Stdin cold (20 HTTP calls)",
+        "http_status": 200,
+        "pass": true,
+        "http_rtt_stats": {
+          "n": 20,
+          "min_us": 875.638,
+          "p50_us": 947.766,
+          "p95_us": 1115.0,
+          "p99_us": 1115.0,
+          "max_us": 1190.441,
+          "mean_us": 976.779,
+          "min_ns": 875638,
+          "p50_ns": 947766,
+          "p95_ns": 1115000,
+          "p99_ns": 1115000,
+          "max_ns": 1190441,
+          "mean_ns": 976778.8
+        }
+      },
+      {
+        "name": "POST /invoke attack1_fs_read",
+        "http_status": 403,
+        "blocked": true,
+        "exit_code": 71,
+        "trap": 0,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke attack2_fs_write",
+        "http_status": 403,
+        "blocked": true,
+        "exit_code": 72,
+        "trap": 0,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke attack3_net_sock",
+        "http_status": 403,
+        "blocked": true,
+        "exit_code": 73,
+        "trap": 0,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke attack4_fork_bomb",
+        "http_status": 403,
+        "blocked": true,
+        "exit_code": 74,
+        "trap": 0,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke attack5_inf_loop",
+        "http_status": 403,
+        "blocked": true,
+        "exit_code": 104,
+        "trap": 4,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke attack6a_int_ovf",
+        "http_status": 403,
+        "blocked": true,
+        "exit_code": 101,
+        "trap": 1,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke attack6b_oob_mem",
+        "http_status": 403,
+        "blocked": true,
+        "exit_code": 103,
+        "trap": 3,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke-bft fault_mode=0 (QUORUM_4_4)",
+        "http_status": 200,
+        "verdict": "QUORUM_4_4",
+        "agree": 4,
+        "quarantined_strand": 99,
+        "bft_us": 2260,
+        "http_rtt_us": 2421.01,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke-bft fault_mode=1 (QUORUM_3_4_HEALED)",
+        "http_status": 200,
+        "verdict": "QUORUM_3_4_HEALED",
+        "agree": 3,
+        "quarantined_strand": 2,
+        "bft_us": 1754,
+        "http_rtt_us": 1956.85,
+        "pass": true
+      },
+      {
+        "name": "POST /invoke-bft fault_mode=2 (NO_QUORUM_HALT)",
+        "http_status": 409,
+        "verdict": "NO_QUORUM_HALT",
+        "agree": 2,
+        "quarantined_strand": 99,
+        "bft_us": 1625,
+        "http_rtt_us": 1820.57,
+        "pass": true
+      },
+      {
+        "name": "GET /metrics live counters",
+        "http_status": 200,
+        "pass": true
+      }
+    ],
+    "metrics_snapshot": {
+      "engine": "omega-lambda",
+      "sandbox": "execpure-landlock-abi3-seccomp-bpf",
+      "total_invocations": 81,
+      "cold_invocations": 28,
+      "memo_hits": 50,
+      "memo_misses": 1,
+      "memo_slots_used": 1,
+      "memo_saved_us": 51334,
+      "bft_invocations": 3,
+      "bft_quorum_pass": 2,
+      "bft_healed": 1,
+      "bft_halts": 1,
+      "blocked_attacks": 8,
+      "last_bin_bytes": 904,
+      "peak_rss_kb": 148,
+      "p50_us": 12,
+      "p99_us": 1754,
+      "x925_runs": 0,
+      "a725_runs": 0,
+      "single_cpu_runs": 40,
+      "cpu_now": 6
+    },
+    "all_pass": true
+  }
+}

@@ -1,0 +1,1336 @@
+note omega-lambda: om/lambda_core.om
+note Pure seeded OM-2 multi-tenant serverless FaaS engine core.
+note Features:
+note   1. On-the-fly omc compilation to static AArch64 ELF under prlimit64 + timeout
+note   2. Linux execpure sandbox (Landlock ABI-3 + seccomp-BPF stdio-only + 7 prlimits) with stdin pipe
+note   3. OMEGA-MEMO verified content-addressed cache: SHA-256(src || 0x00 || stdin)
+note   4. FIPS 180-4 SHA-256 execution proof on every call:
+note        memo_key    = SHA-256(src || 0x00 || stdin)
+note        output_sha  = SHA-256(stdout)
+note        proof_sha   = SHA-256(memo_key_32B || 0x00 || rc_u64_le || stdout)
+note   5. Optional 3-of-4 Byzantine Fault-Tolerant serverless quorum (N = 3f + 1 = 4)
+note   6. Grace physical topology cpuset pinning (X925 0xf83e0, A725 0x07c1f, or explicit single CPU)
+note   7. Live /proc/self/status VmHWM peak RSS reader + 256-sample latency ring (p50/p99 us)
+
+const LAM_SRC_CAP ulong 16384
+const LAM_IN_CAP ulong 16384
+const LAM_OUT_CAP ulong 16384
+const LAM_ERR_CAP ulong 8192
+const LAM_MEMO_CAP ulong 64
+const LAM_MEMO_OUT_CAP ulong 4096
+const LAM_LAT_CAP ulong 256
+
+const LAM_COMP_TMO long 4000000000
+const LAM_RUN_TMO long 2000000000
+
+const PIN_MODE_X925 ulong 0
+const PIN_MODE_A725 ulong 1
+const PIN_MODE_SINGLE ulong 2
+const PIN_MODE_INHERIT ulong 3
+
+const MS_TOTAL ulong 0
+const MS_COLD ulong 1
+const MS_MEMO_HITS ulong 2
+const MS_MEMO_MISSES ulong 3
+const MS_BFT_RUNS ulong 4
+const MS_BFT_PASS ulong 5
+const MS_BFT_HEAL ulong 6
+const MS_BFT_HALT ulong 7
+const MS_BLOCKED ulong 8
+const MS_LAST_BIN_B ulong 9
+const MS_LAST_COMP_US ulong 10
+const MS_LAST_RUN_US ulong 11
+const MS_LAST_TOT_US ulong 12
+const MS_LAST_COMP_RC ulong 13
+const MS_LAST_RUN_RC ulong 14
+const MS_LAST_MEMO_HIT ulong 15
+const MS_X925_RUNS ulong 16
+const MS_A725_RUNS ulong 17
+const MS_SINGLE_RUNS ulong 18
+const MS_LAST_CPU ulong 19
+const MS_MEMO_SAVED_NS ulong 20
+const MS_ROUT_TR ulong 21
+const MS_RERR_TR ulong 22
+const MS_BFT_VERD ulong 23
+const MS_BFT_AGREE ulong 24
+const MS_BFT_QUAR ulong 25
+const MS_BFT_QMASK ulong 26
+const MS_BFT_US ulong 27
+
+global lam_omc uchar 512
+global lam_omcl ulong 1
+global lam_pin_mode ulong 1
+global lam_pin_cpu ulong 1
+global lam_pin_lock ulong 1
+global lam_seq ulong 1
+
+global lam_tmp_om uchar 128
+global lam_tmp_oml ulong 1
+global lam_tmp_bin uchar 128
+global lam_tmp_binl ulong 1
+
+global lam_pk uchar 1024
+global lam_pkl ulong 1
+global lam_pkr ulong 1
+
+global lam_src uchar 16384
+global lam_srcl ulong 1
+global lam_in uchar 16384
+global lam_inl ulong 1
+
+global lam_cerr uchar 8192
+global lam_cerrl ulong 1
+global lam_rout uchar 16384
+global lam_routl ulong 1
+global lam_rerr uchar 8192
+global lam_rerrl ulong 1
+global lam_junk uchar 4096
+global lam_stat_buf uchar 4096
+
+global lam_key_bin uchar 32
+global lam_key_hex uchar 64
+global lam_osha_bin uchar 32
+global lam_osha_hex uchar 64
+global lam_proof_bin uchar 32
+global lam_proof_hex uchar 64
+
+global lam_m_cnt ulong 1
+global lam_m_keys uchar 2048
+global lam_m_rc ulong 64
+global lam_m_binb ulong 64
+global lam_m_olen ulong 64
+global lam_m_out uchar 262144
+global lam_m_osha uchar 4096
+global lam_m_proof uchar 4096
+global lam_m_cost ulong 64
+
+global lam_bft_sha uchar 256
+global lam_bft_rc ulong 4
+global lam_bft_proof uchar 64
+
+global lam_st ulong 32
+global lam_lat_ring ulong 256
+global lam_lat_sort ulong 256
+global lam_lat_cnt ulong 1
+global lam_lat_pos ulong 1
+
+text t_lam_def_omc "/home/drakestapleton/canon/omega-mv/seed/out/omc"
+text t_lam_devnull "/dev/null"
+text t_lam_tmp_pre "/tmp/omlam-"
+text t_lam_ext_om ".om"
+text t_lam_ext_bin ".bin"
+text t_lam_proc_stat "/proc/self/status"
+text t_lam_vmhwm "VmHWM:"
+
+note ---- initialization and CPU pinning ----
+
+fn lam_init to void
+  for i ulong 32
+    put lam_st i ulong 0
+  end
+  put lam_seq 0 ulong 1
+  put lam_m_cnt 0 ulong 0
+  put lam_lat_cnt 0 ulong 0
+  put lam_lat_pos 0 ulong 0
+  put lam_pin_mode 0 PIN_MODE_X925
+  put lam_pin_cpu 0 ulong 6
+  put lam_pin_lock 0 ulong 0
+  put lam_srcl 0 ulong 0
+  put lam_inl 0 ulong 0
+  put lam_cerrl 0 ulong 0
+  put lam_routl 0 ulong 0
+  put lam_rerrl 0 ulong 0
+  n = len t_lam_def_omc
+  put lam_omcl 0 n
+  for j ulong n bound 512
+    put lam_omc j get t_lam_def_omc j
+  end
+end
+
+fn lam_set_pin mode ulong cpu_id ulong lock_flag ulong to void
+  put lam_pin_mode 0 mode
+  put lam_pin_cpu 0 cpu_id
+  put lam_pin_lock 0 lock_flag
+end
+
+note Apply Grace physical cpuset mask:
+note   PIN_MODE_X925 (0): 0xf83e0 (CPUs 5-9, 15-19)
+note   PIN_MODE_A725 (1): 0x07c1f (CPUs 0-4, 10-14)
+note   PIN_MODE_SINGLE (2): 1 << cpu_id (0..63)
+note   PIN_MODE_INHERIT (3): do not alter affinity
+fn lam_pin_apply mode ulong cpu_id ulong to long
+  if eq mode PIN_MODE_INHERIT
+    ret long 0
+  end
+  mask = new uchar 8 0
+  if eq mode PIN_MODE_X925
+    put mask 0 uchar 224
+    put mask 1 uchar 131
+    put mask 2 uchar 15
+    ret cpuset int 0 mask ulong 0 ulong 8
+  end
+  if eq mode PIN_MODE_A725
+    put mask 0 uchar 31
+    put mask 1 uchar 124
+    put mask 2 uchar 0
+    ret cpuset int 0 mask ulong 0 ulong 8
+  end
+  if lt cpu_id ulong 64
+    bidx = div cpu_id ulong 8
+    bbit = rem cpu_id ulong 8
+    val = shl ulong 1 bbit
+    put mask bidx uchar and val ulong 255
+    ret cpuset int 0 mask ulong 0 ulong 8
+  end
+  ret long -22
+end
+
+fn lam_pin_current to long
+  m = get lam_pin_mode 0
+  c = get lam_pin_cpu 0
+  r = lam_pin_apply m c
+  cn = cpunow
+  if ge cn long 0
+    put lam_st MS_LAST_CPU ulong cn
+  end
+  ret r
+end
+
+note ---- /proc/self/status VmHWM peak RSS (KB) ----
+
+fn lam_stat_match off ulong n ulong to bool
+  pl = len t_lam_vmhwm
+  if gt add off pl n
+    ret false
+  end
+  for i ulong pl bound 16
+    if ne get lam_stat_buf add off i get t_lam_vmhwm i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn lam_parse_vmhwm tot ulong to ulong
+  i = ulong 0
+  while lt i tot bound 4096
+    if lam_stat_match i tot
+      j = add i len t_lam_vmhwm
+      while lt j tot bound 64
+        c = get lam_stat_buf j
+        if and ge c uchar 48 le c uchar 57
+          break
+        end
+        j = add j ulong 1
+      end
+      val = ulong 0
+      while lt j tot bound 32
+        c = get lam_stat_buf j
+        if and ge c uchar 48 le c uchar 57
+          val = add mul val ulong 10 ulong sub c uchar 48
+          j = add j ulong 1
+        else
+          break
+        end
+      end
+      ret val
+    end
+    i = add i ulong 1
+  end
+  ret ulong 0
+end
+
+fn lam_read_peak_rss_kb to ulong
+  fd = fopen t_lam_proc_stat ulong 0 len t_lam_proc_stat int 0 int 0
+  if lt fd long 0
+    ret ulong 0
+  end
+  tot = ulong 0
+  while lt tot ulong 4096 bound 64
+    k = read int fd lam_stat_buf tot sub ulong 4096 tot
+    if le k long 0
+      break
+    end
+    tot = add tot ulong k
+  end
+  x = fclose int fd
+  ret lam_parse_vmhwm tot
+end
+
+note ---- latency ring buffer (p50 / p99 us) ----
+
+fn lam_lat_record us ulong to void
+  pos = get lam_lat_pos 0
+  put lam_lat_ring pos us
+  npos = add pos ulong 1
+  if ge npos LAM_LAT_CAP
+    npos = ulong 0
+  end
+  put lam_lat_pos 0 npos
+  cnt = get lam_lat_cnt 0
+  if lt cnt LAM_LAT_CAP
+    put lam_lat_cnt 0 add cnt ulong 1
+  end
+end
+
+fn lam_lat_sort_all to ulong
+  n = get lam_lat_cnt 0
+  if gt n LAM_LAT_CAP
+    n = LAM_LAT_CAP
+  end
+  i = ulong 0
+  while lt i n bound 256
+    put lam_lat_sort i get lam_lat_ring i
+    i = add i ulong 1
+  end
+  a = ulong 1
+  while lt a n bound 256
+    key = get lam_lat_sort a
+    b = a
+    while gt b ulong 0 bound 256
+      prev = get lam_lat_sort sub b ulong 1
+      if le prev key
+        break
+      end
+      put lam_lat_sort b prev
+      b = sub b ulong 1
+    end
+    put lam_lat_sort b key
+    a = add a ulong 1
+  end
+  ret n
+end
+
+fn lam_lat_pct pct ulong to ulong
+  n = lam_lat_sort_all
+  if eq n ulong 0
+    ret ulong 0
+  end
+  idx = div mul sub n ulong 1 pct ulong 100
+  if ge idx n
+    idx = sub n ulong 1
+  end
+  ret get lam_lat_sort idx
+end
+
+note ---- SHA-256 proof and OMEGA-MEMO key helpers ----
+
+fn lam_sh_dig_to_key to void
+  for i ulong 32
+    b = get sh_dig i
+    put lam_key_bin i b
+    put lam_key_hex mul i ulong 2 sh_hexd and shr uint b uint 4 uint 15
+    put lam_key_hex add mul i ulong 2 ulong 1 sh_hexd and uint b uint 15
+  end
+end
+
+fn lam_sh_dig_to_osha to void
+  for i ulong 32
+    b = get sh_dig i
+    put lam_osha_bin i b
+    put lam_osha_hex mul i ulong 2 sh_hexd and shr uint b uint 4 uint 15
+    put lam_osha_hex add mul i ulong 2 ulong 1 sh_hexd and uint b uint 15
+  end
+end
+
+fn lam_sh_dig_to_proof to void
+  for i ulong 32
+    b = get sh_dig i
+    put lam_proof_bin i b
+    put lam_proof_hex mul i ulong 2 sh_hexd and shr uint b uint 4 uint 15
+    put lam_proof_hex add mul i ulong 2 ulong 1 sh_hexd and uint b uint 15
+  end
+end
+
+note OMEGA-MEMO canonical key: SHA-256(src || 0x00 || stdin)
+fn lam_compute_memo_key to void
+  sl = get lam_srcl 0
+  if gt sl LAM_SRC_CAP
+    sl = LAM_SRC_CAP
+  end
+  i = ulong 0
+  while lt i sl bound 16384
+    put sh_dat i get lam_src i
+    i = add i ulong 1
+  end
+  put sh_dat sl uchar 0
+  base = add sl ulong 1
+  il = get lam_inl 0
+  if gt il LAM_IN_CAP
+    il = LAM_IN_CAP
+  end
+  j = ulong 0
+  while lt j il bound 16384
+    put sh_dat add base j get lam_in j
+    j = add j ulong 1
+  end
+  sh_all add base il
+  lam_sh_dig_to_key
+end
+
+note Canonical output_sha = SHA-256(stdout) and proof_sha = SHA-256(memo_key_32B || 0x00 || rc_u64_le || stdout)
+fn lam_compute_proof rc ulong to void
+  ol = get lam_routl 0
+  if gt ol LAM_OUT_CAP
+    ol = LAM_OUT_CAP
+  end
+  i = ulong 0
+  while lt i ol bound 16384
+    put sh_dat i get lam_rout i
+    i = add i ulong 1
+  end
+  sh_all ol
+  lam_sh_dig_to_osha
+  for k ulong 32
+    put sh_dat k get lam_key_bin k
+  end
+  put sh_dat ulong 32 uchar 0
+  for q ulong 8
+    put sh_dat add ulong 33 q uchar and shr rc mul q ulong 8 ulong 255
+  end
+  j = ulong 0
+  while lt j ol bound 16384
+    put sh_dat add ulong 41 j get lam_rout j
+    j = add j ulong 1
+  end
+  sh_all add ulong 41 ol
+  lam_sh_dig_to_proof
+end
+
+note ---- OMEGA-MEMO lookup / load / store ----
+
+fn lam_memo_find to ulong
+  cnt = get lam_m_cnt 0
+  if gt cnt LAM_MEMO_CAP
+    cnt = LAM_MEMO_CAP
+  end
+  idx = ulong 0
+  while lt idx cnt bound 64
+    off = mul idx ulong 32
+    same = true
+    for j ulong 32
+      if ne get lam_m_keys add off j get lam_key_bin j
+        same = false
+      end
+    end
+    if same
+      ret idx
+    end
+    idx = add idx ulong 1
+  end
+  ret ulong 999
+end
+
+fn lam_memo_load slot ulong to void
+  put lam_st MS_MEMO_HITS add get lam_st MS_MEMO_HITS ulong 1
+  put lam_st MS_MEMO_SAVED_NS add get lam_st MS_MEMO_SAVED_NS get lam_m_cost slot
+  put lam_st MS_LAST_MEMO_HIT ulong 1
+  put lam_st MS_LAST_COMP_RC ulong 0
+  put lam_st MS_LAST_RUN_RC get lam_m_rc slot
+  put lam_st MS_LAST_BIN_B get lam_m_binb slot
+  put lam_st MS_LAST_COMP_US ulong 0
+  put lam_st MS_LAST_RUN_US ulong 0
+  put lam_cerrl 0 ulong 0
+  put lam_rerrl 0 ulong 0
+  ol = get lam_m_olen slot
+  put lam_routl 0 ol
+  ooff = mul slot LAM_MEMO_OUT_CAP
+  i = ulong 0
+  while lt i ol bound 4096
+    put lam_rout i get lam_m_out add ooff i
+    i = add i ulong 1
+  end
+  hoff = mul slot ulong 64
+  for j ulong 64
+    put lam_osha_hex j get lam_m_osha add hoff j
+    put lam_proof_hex j get lam_m_proof add hoff j
+  end
+end
+
+fn lam_memo_save_keys slot ulong to void
+  koff = mul slot ulong 32
+  for i ulong 32
+    put lam_m_keys add koff i get lam_key_bin i
+  end
+  hoff = mul slot ulong 64
+  for j ulong 64
+    put lam_m_osha add hoff j get lam_osha_hex j
+    put lam_m_proof add hoff j get lam_proof_hex j
+  end
+end
+
+fn lam_memo_save_out slot ulong ol ulong to void
+  ooff = mul slot LAM_MEMO_OUT_CAP
+  k = ulong 0
+  while lt k ol bound 4096
+    put lam_m_out add ooff k get lam_rout k
+    k = add k ulong 1
+  end
+end
+
+fn lam_memo_save rc ulong bin_b ulong cost_ns ulong to void
+  ol = get lam_routl 0
+  if gt ol LAM_MEMO_OUT_CAP
+    ret
+  end
+  cnt = get lam_m_cnt 0
+  slot = rem cnt LAM_MEMO_CAP
+  put lam_m_cnt 0 add cnt ulong 1
+  lam_memo_save_keys slot
+  put lam_m_rc slot rc
+  put lam_m_binb slot bin_b
+  put lam_m_olen slot ol
+  put lam_m_cost slot cost_ns
+  lam_memo_save_out slot ol
+end
+
+note ---- source / stdin setters ----
+
+fn lam_set_src src view uchar * n ulong to void
+  lim = n
+  if gt lim LAM_SRC_CAP
+    lim = LAM_SRC_CAP
+  end
+  put lam_srcl 0 lim
+  i = ulong 0
+  while lt i lim bound 16384
+    put lam_src i get src i
+    i = add i ulong 1
+  end
+end
+
+fn lam_set_in inp view uchar * n ulong to void
+  lim = n
+  if gt lim LAM_IN_CAP
+    lim = LAM_IN_CAP
+  end
+  put lam_inl 0 lim
+  i = ulong 0
+  while lt i lim bound 16384
+    put lam_in i get inp i
+    i = add i ulong 1
+  end
+end
+
+note ---- packed argv and temp path builders ----
+
+fn lam_pk_reset to void
+  put lam_pk 0 uchar 0
+  put lam_pk 1 uchar 0
+  put lam_pkl 0 ulong 2
+end
+
+fn lam_pk_open to void
+  n = get lam_pkl 0
+  if ge n ulong 1020
+    ret
+  end
+  put lam_pkr 0 n
+  put lam_pk n uchar 0
+  put lam_pk add n ulong 1 uchar 0
+  put lam_pkl 0 add n ulong 2
+  c = add or ulong get lam_pk 0 shl ulong get lam_pk 1 ulong 8 ulong 1
+  put lam_pk 0 uchar and c ulong 255
+  put lam_pk 1 uchar and shr c ulong 8 ulong 255
+end
+
+fn lam_pk_byte b uchar to void
+  n = get lam_pkl 0
+  if lt n ulong 1022
+    put lam_pk n b
+    put lam_pkl 0 add n ulong 1
+    r = get lam_pkr 0
+    k = add or ulong get lam_pk r shl ulong get lam_pk add r ulong 1 ulong 8 ulong 1
+    put lam_pk r uchar and k ulong 255
+    put lam_pk add r ulong 1 uchar and shr k ulong 8 ulong 255
+  end
+end
+
+fn lam_pk_omc to void
+  lam_pk_reset
+  lam_pk_open
+  n = get lam_omcl 0
+  i = ulong 0
+  while lt i n bound 512
+    lam_pk_byte get lam_omc i
+    i = add i ulong 1
+  end
+end
+
+fn lam_pk_bin to void
+  lam_pk_reset
+  lam_pk_open
+  n = get lam_tmp_binl 0
+  i = ulong 0
+  while lt i n bound 128
+    lam_pk_byte get lam_tmp_bin i
+    i = add i ulong 1
+  end
+end
+
+fn lam_tmp_om_b c uchar to void
+  n = get lam_tmp_oml 0
+  if lt n ulong 126
+    put lam_tmp_om n c
+    put lam_tmp_oml 0 add n ulong 1
+  end
+end
+
+fn lam_tmp_bin_b c uchar to void
+  n = get lam_tmp_binl 0
+  if lt n ulong 126
+    put lam_tmp_bin n c
+    put lam_tmp_binl 0 add n ulong 1
+  end
+end
+
+fn lam_tmp_both_u64 v ulong to void
+  buf = new uchar 24 0
+  p = ulong 24
+  n = v
+  if eq n ulong 0
+    lam_tmp_om_b uchar 48
+    lam_tmp_bin_b uchar 48
+    ret
+  end
+  while gt n ulong 0 bound 24
+    p = sub p ulong 1
+    put buf p uchar add ulong 48 rem n ulong 10
+    n = div n ulong 10
+  end
+  while lt p ulong 24 bound 24
+    c = get buf p
+    lam_tmp_om_b c
+    lam_tmp_bin_b c
+    p = add p ulong 1
+  end
+end
+
+fn lam_make_tmp_paths to void
+  put lam_tmp_oml 0 ulong 0
+  put lam_tmp_binl 0 ulong 0
+  for i ulong len t_lam_tmp_pre bound 64
+    c = get t_lam_tmp_pre i
+    lam_tmp_om_b c
+    lam_tmp_bin_b c
+  end
+  pid = ulong getpid
+  lam_tmp_both_u64 pid
+  lam_tmp_om_b uchar 45
+  lam_tmp_bin_b uchar 45
+  s = add get lam_seq 0 ulong 1
+  put lam_seq 0 s
+  lam_tmp_both_u64 s
+  for j ulong len t_lam_ext_om bound 16
+    lam_tmp_om_b get t_lam_ext_om j
+  end
+  for k ulong len t_lam_ext_bin bound 16
+    lam_tmp_bin_b get t_lam_ext_bin k
+  end
+end
+
+fn lam_cleanup_tmp to void
+  x = unlink lam_tmp_om ulong 0 get lam_tmp_oml 0
+  x = unlink lam_tmp_bin ulong 0 get lam_tmp_binl 0
+end
+
+note ---- low-level pipe / prlimit / poll / reap helpers ----
+
+fn lam_u32_le a view uchar * off ulong to int
+  v = or ulong get a off shl ulong get a add off ulong 1 ulong 8
+  v = or v shl ulong get a add off ulong 2 ulong 16
+  v = or v shl ulong get a add off ulong 3 ulong 24
+  ret int v
+end
+
+fn lam_set_rlim res int lim ulong to void
+  b = new uchar 32 0
+  for i ulong 8
+    v = uchar and shr lim mul i ulong 8 ulong 255
+    put b i v
+    put b add i ulong 8 v
+  end
+  x = prlimit int 0 res b ulong 0 ulong 32
+end
+
+fn lam_reap_child pid int dl long to ulong
+  st = new uchar 4 0
+  for it ulong 2000000 bound 2000000
+    w = waitpid pid st ulong 0 ulong 4 int 1
+    if eq w long pid
+      s = or ulong get st 0 shl ulong get st 1 ulong 8
+      if eq and s ulong 127 ulong 0
+        ret and shr s ulong 8 ulong 255
+      end
+      ret add ulong 1000 and s ulong 127
+    end
+    if lt w long 0
+      if ne w long -4
+        ret ulong 998
+      end
+      continue
+    end
+    if gt long monons dl
+      x = killpid pid int 9
+      w2 = waitpid pid st ulong 0 ulong 4 int 0
+      ret ulong 999
+    end
+    if lt it ulong 64
+      cpurelax
+    else
+      x = sleepns long 50000
+    end
+  end
+  x = killpid pid int 9
+  w3 = waitpid pid st ulong 0 ulong 4 int 0
+  ret ulong 999
+end
+
+fn lam_drain_cerr fd int dl long to bool
+  put lam_cerrl 0 ulong 0
+  for it ulong 1000000 bound 1000000
+    left = sub dl long monons
+    if le left long 0
+      ret false
+    end
+    w = waitio fd int 1 left
+    if lt w long 0
+      if ne w long -4
+        ret false
+      end
+      continue
+    end
+    if eq w long 0
+      continue
+    end
+    n = get lam_cerrl 0
+    if ge n LAM_ERR_CAP
+      r = read fd lam_junk ulong 0 ulong 4096
+      if eq r long 0
+        ret true
+      end
+      if lt r long 0
+        if and ne r long -4 ne r long -11
+          ret false
+        end
+      end
+      continue
+    end
+    r = read fd lam_cerr n sub LAM_ERR_CAP n
+    if eq r long 0
+      ret true
+    end
+    if lt r long 0
+      if and ne r long -4 ne r long -11
+        ret false
+      end
+      continue
+    end
+    put lam_cerrl 0 add n ulong r
+  end
+  ret false
+end
+
+fn lam_put_pfd p edit uchar * off ulong fd int to void
+  if lt fd int 0
+    put p off uchar 255
+    put p add off ulong 1 uchar 255
+    put p add off ulong 2 uchar 255
+    put p add off ulong 3 uchar 255
+  else
+    u = ulong fd
+    put p off uchar and u ulong 255
+    put p add off ulong 1 uchar and shr u ulong 8 ulong 255
+    put p add off ulong 2 uchar and shr u ulong 16 ulong 255
+    put p add off ulong 3 uchar and shr u ulong 24 ulong 255
+  end
+  put p add off ulong 4 uchar 1
+  put p add off ulong 5 uchar 0
+  put p add off ulong 6 uchar 0
+  put p add off ulong 7 uchar 0
+end
+
+fn lam_drain_out_one fd int to bool
+  n = get lam_routl 0
+  if ge n LAM_OUT_CAP
+    put lam_st MS_ROUT_TR ulong 1
+    r = read fd lam_junk ulong 0 ulong 4096
+    if eq r long 0
+      ret false
+    end
+    if lt r long 0
+      if and ne r long -4 ne r long -11
+        ret false
+      end
+    end
+    ret true
+  end
+  r = read fd lam_rout n sub LAM_OUT_CAP n
+  if eq r long 0
+    ret false
+  end
+  if gt r long 0
+    put lam_routl 0 add n ulong r
+    ret true
+  end
+  if and ne r long -4 ne r long -11
+    ret false
+  end
+  ret true
+end
+
+fn lam_drain_err_one fd int to bool
+  n = get lam_rerrl 0
+  if ge n LAM_ERR_CAP
+    put lam_st MS_RERR_TR ulong 1
+    r = read fd lam_junk ulong 0 ulong 4096
+    if eq r long 0
+      ret false
+    end
+    if lt r long 0
+      if and ne r long -4 ne r long -11
+        ret false
+      end
+    end
+    ret true
+  end
+  r = read fd lam_rerr n sub LAM_ERR_CAP n
+  if eq r long 0
+    ret false
+  end
+  if gt r long 0
+    put lam_rerrl 0 add n ulong r
+    ret true
+  end
+  if and ne r long -4 ne r long -11
+    ret false
+  end
+  ret true
+end
+
+fn lam_drain_two outfd int errfd int dl long to bool
+  put lam_routl 0 ulong 0
+  put lam_rerrl 0 ulong 0
+  put lam_st MS_ROUT_TR ulong 0
+  put lam_st MS_RERR_TR ulong 0
+  p = new uchar 16 0
+  o_open = true
+  e_open = true
+  for it ulong 1000000 bound 1000000
+    if and not o_open not e_open
+      ret true
+    end
+    left = sub dl long monons
+    if le left long 0
+      ret false
+    end
+    if o_open
+      lam_put_pfd p ulong 0 outfd
+    else
+      lam_put_pfd p ulong 0 int -1
+    end
+    if e_open
+      lam_put_pfd p ulong 8 errfd
+    else
+      lam_put_pfd p ulong 8 int -1
+    end
+    w = pollfds p ulong 0 ulong 16 left
+    if lt w long 0
+      if ne w long -4
+        ret false
+      end
+      continue
+    end
+    if eq w long 0
+      continue
+    end
+    ro = or ulong get p 6 shl ulong get p 7 ulong 8
+    if and o_open ne ro ulong 0
+      o_open = lam_drain_out_one outfd
+    end
+    re = or ulong get p 14 shl ulong get p 15 ulong 8
+    if and e_open ne re ulong 0
+      e_open = lam_drain_err_one errfd
+    end
+  end
+  ret false
+end
+
+note ---- compile and execpure pipelines ----
+
+fn lam_write_src_tmp to bool
+  fd = fopen lam_tmp_om ulong 0 get lam_tmp_oml 0 int 577 int 384
+  if lt fd long 0
+    ret false
+  end
+  n = get lam_srcl 0
+  off = ulong 0
+  while lt off n bound 16384
+    w = write int fd lam_src off sub n off
+    if le w long 0
+      x = fclose int fd
+      ret false
+    end
+    off = add off ulong w
+  end
+  x = fclose int fd
+  ret true
+end
+
+fn lam_child_compile infd int outfd int ewfd int to void
+  pr = lam_pin_current
+  lam_set_rlim int 0 ulong 3
+  lam_set_rlim int 1 ulong 4194304
+  lam_set_rlim int 9 ulong 268435456
+  x = dupfd infd int 0 int 0
+  x = dupfd outfd int 1 int 0
+  x = dupfd ewfd int 2 int 0
+  x = execprog lam_pk ulong 0 get lam_pkl 0
+  exit int 127
+end
+
+fn lam_finish_compile pid int erfd int t0 long to ulong
+  dl = add t0 LAM_COMP_TMO
+  ok = lam_drain_cerr erfd dl
+  x = fclose erfd
+  if not ok
+    x = killpid pid int 9
+  end
+  rc = lam_reap_child pid dl
+  dt = sub long monons t0
+  if lt dt long 0
+    dt = long 0
+  end
+  put lam_st MS_LAST_COMP_US div ulong dt ulong 1000
+  if not ok
+    put lam_st MS_LAST_COMP_RC ulong 999
+    ret ulong 999
+  end
+  put lam_st MS_LAST_COMP_RC rc
+  if eq rc ulong 0
+    bfd = fopen lam_tmp_bin ulong 0 get lam_tmp_binl 0 int 0 int 0
+    if ge bfd long 0
+      sz = fseek int bfd long 0 int 2
+      if gt sz long 0
+        put lam_st MS_LAST_BIN_B ulong sz
+      end
+      x = fclose int bfd
+    end
+  end
+  ret rc
+end
+
+fn lam_compile_tmp to ulong
+  put lam_st MS_LAST_COMP_RC ulong 998
+  put lam_st MS_LAST_COMP_US ulong 0
+  put lam_st MS_LAST_BIN_B ulong 0
+  put lam_cerrl 0 ulong 0
+  if not lam_write_src_tmp
+    ret ulong 998
+  end
+  infd = fopen lam_tmp_om ulong 0 get lam_tmp_oml 0 int 0 int 0
+  if lt infd long 0
+    ret ulong 998
+  end
+  outfd = fopen lam_tmp_bin ulong 0 get lam_tmp_binl 0 int 577 int 448
+  if lt outfd long 0
+    x = fclose int infd
+    ret ulong 998
+  end
+  ep = new uchar 8 0
+  if lt pipefds ep ulong 0 ulong 8 int 524288 long 0
+    x = fclose int infd
+    x = fclose int outfd
+    ret ulong 998
+  end
+  erfd = lam_u32_le ep ulong 0
+  ewfd = lam_u32_le ep ulong 4
+  lam_pk_omc
+  t0 = long monons
+  pid = fork
+  if lt pid long 0
+    x = fclose int infd
+    x = fclose int outfd
+    x = fclose erfd
+    x = fclose ewfd
+    ret ulong 998
+  end
+  if eq pid long 0
+    lam_child_compile int infd int outfd ewfd
+  end
+  x = fclose int infd
+  x = fclose int outfd
+  x = fclose ewfd
+  ret lam_finish_compile int pid erfd t0
+end
+
+fn lam_make_stdin_fd to int
+  inl = get lam_inl 0
+  if eq inl ulong 0
+    nul = fopen t_lam_devnull ulong 0 len t_lam_devnull int 0 int 0
+    if lt nul long 0
+      ret int -1
+    end
+    ret int nul
+  end
+  ip = new uchar 8 0
+  if lt pipefds ip ulong 0 ulong 8 int 524288 long 0
+    ret int -1
+  end
+  irfd = lam_u32_le ip ulong 0
+  iwfd = lam_u32_le ip ulong 4
+  off = ulong 0
+  while lt off inl bound 16384
+    w = write iwfd lam_in off sub inl off
+    if lt w long 0
+      if eq w long -4
+        continue
+      end
+      x = fclose iwfd
+      x = fclose irfd
+      ret int -1
+    end
+    if eq w long 0
+      break
+    end
+    off = add off ulong w
+  end
+  x = fclose iwfd
+  ret irfd
+end
+
+fn lam_child_execpure irfd int owfd int ewfd int to void
+  pr = lam_pin_current
+  x = dupfd irfd int 0 int 0
+  x = dupfd owfd int 1 int 0
+  x = dupfd ewfd int 2 int 0
+  x = execpure lam_pk ulong 0 get lam_pkl 0
+  exit int 127
+end
+
+fn lam_finish_execpure pid int orfd int erfd int t0 long to ulong
+  dl = add t0 LAM_RUN_TMO
+  ok = lam_drain_two orfd erfd dl
+  x = fclose orfd
+  x = fclose erfd
+  if not ok
+    x = killpid pid int 9
+  end
+  rc = lam_reap_child pid dl
+  dt = sub long monons t0
+  if lt dt long 0
+    dt = long 0
+  end
+  put lam_st MS_LAST_RUN_US div ulong dt ulong 1000
+  if not ok
+    put lam_st MS_LAST_RUN_RC ulong 999
+    ret ulong 999
+  end
+  put lam_st MS_LAST_RUN_RC rc
+  ret rc
+end
+
+fn lam_count_pin_run to void
+  m = get lam_pin_mode 0
+  if eq m PIN_MODE_X925
+    put lam_st MS_X925_RUNS add get lam_st MS_X925_RUNS ulong 1
+  else
+    if eq m PIN_MODE_A725
+      put lam_st MS_A725_RUNS add get lam_st MS_A725_RUNS ulong 1
+    else
+      if eq m PIN_MODE_SINGLE
+        put lam_st MS_SINGLE_RUNS add get lam_st MS_SINGLE_RUNS ulong 1
+      end
+    end
+  end
+end
+
+fn lam_execpure_spawn irfd int orfd int owfd int erfd int ewfd int to ulong
+  lam_pk_bin
+  t0 = long monons
+  pid = fork
+  if lt pid long 0
+    x = fclose irfd
+    x = fclose orfd
+    x = fclose owfd
+    x = fclose erfd
+    x = fclose ewfd
+    ret ulong 998
+  end
+  if eq pid long 0
+    lam_child_execpure irfd owfd ewfd
+  end
+  x = fclose irfd
+  x = fclose owfd
+  x = fclose ewfd
+  rc = lam_finish_execpure int pid orfd erfd t0
+  lam_count_pin_run
+  ret rc
+end
+
+fn lam_execpure_tmp to ulong
+  put lam_st MS_LAST_RUN_RC ulong 998
+  put lam_st MS_LAST_RUN_US ulong 0
+  put lam_routl 0 ulong 0
+  put lam_rerrl 0 ulong 0
+  irfd = lam_make_stdin_fd
+  if lt irfd int 0
+    ret ulong 998
+  end
+  op = new uchar 8 0
+  ep = new uchar 8 0
+  if lt pipefds op ulong 0 ulong 8 int 524288 long 0
+    x = fclose irfd
+    ret ulong 998
+  end
+  if lt pipefds ep ulong 0 ulong 8 int 524288 long 0
+    x = fclose irfd
+    x = fclose lam_u32_le op ulong 0
+    x = fclose lam_u32_le op ulong 4
+    ret ulong 998
+  end
+  ret lam_execpure_spawn irfd lam_u32_le op ulong 0 lam_u32_le op ulong 4 lam_u32_le ep ulong 0 lam_u32_le ep ulong 4
+end
+
+note ---- high-level invoke, precompiled invoke, and 3-of-4 BFT invoke ----
+
+fn lam_is_blocked_rc crc ulong rrc ulong to bool
+  if ne crc ulong 0
+    ret true
+  end
+  if ge rrc ulong 100
+    ret true
+  end
+  if and ge rrc ulong 71 le rrc ulong 79
+    ret true
+  end
+  ret false
+end
+
+fn lam_record_tot_us t0 long to ulong
+  dt = sub long monons t0
+  if lt dt long 0
+    dt = long 0
+  end
+  us = div ulong dt ulong 1000
+  put lam_st MS_LAST_TOT_US us
+  lam_lat_record us
+  ret ulong dt
+end
+
+fn lam_invoke_cold t0 long use_memo bool to ulong
+  put lam_st MS_COLD add get lam_st MS_COLD ulong 1
+  lam_make_tmp_paths
+  crc = lam_compile_tmp
+  if ne crc ulong 0
+    lam_cleanup_tmp
+    put lam_routl 0 ulong 0
+    put lam_rerrl 0 ulong 0
+    lam_compute_proof add ulong 2000 crc
+    put lam_st MS_BLOCKED add get lam_st MS_BLOCKED ulong 1
+    d1 = lam_record_tot_us t0
+    ret add ulong 2000 crc
+  end
+  rrc = lam_execpure_tmp
+  lam_cleanup_tmp
+  lam_compute_proof rrc
+  dt = lam_record_tot_us t0
+  if lam_is_blocked_rc crc rrc
+    put lam_st MS_BLOCKED add get lam_st MS_BLOCKED ulong 1
+  else
+    if use_memo
+      lam_memo_save rrc get lam_st MS_LAST_BIN_B dt
+    end
+  end
+  ret rrc
+end
+
+fn lam_invoke use_memo bool to ulong
+  t0 = long monons
+  put lam_st MS_TOTAL add get lam_st MS_TOTAL ulong 1
+  put lam_st MS_LAST_MEMO_HIT ulong 0
+  put lam_st MS_LAST_COMP_US ulong 0
+  put lam_st MS_LAST_RUN_US ulong 0
+  put lam_st MS_LAST_COMP_RC ulong 0
+  put lam_st MS_LAST_RUN_RC ulong 0
+  lam_compute_memo_key
+  if use_memo
+    slot = lam_memo_find
+    if lt slot LAM_MEMO_CAP
+      lam_memo_load slot
+      d0 = lam_record_tot_us t0
+      ret get lam_st MS_LAST_RUN_RC
+    end
+    put lam_st MS_MEMO_MISSES add get lam_st MS_MEMO_MISSES ulong 1
+  end
+  ret lam_invoke_cold t0 use_memo
+end
+
+note Run already-compiled g_tmp_bin in fresh execpure sandbox + FIPS SHA-256 proof
+fn lam_invoke_precompiled to ulong
+  t0 = long monons
+  put lam_st MS_TOTAL add get lam_st MS_TOTAL ulong 1
+  put lam_st MS_LAST_MEMO_HIT ulong 0
+  put lam_st MS_LAST_COMP_RC ulong 0
+  put lam_st MS_LAST_COMP_US ulong 0
+  lam_compute_memo_key
+  rrc = lam_execpure_tmp
+  lam_compute_proof rrc
+  dt = sub long monons t0
+  if lt dt long 0
+    dt = long 0
+  end
+  us = div ulong dt ulong 1000
+  put lam_st MS_LAST_TOT_US us
+  lam_lat_record us
+  ret rrc
+end
+
+note ---- 3-of-4 BFT verified serverless quorum (N = 3f + 1 = 4) ----
+
+fn lam_bft_sha_eq a ulong b ulong to bool
+  oa = mul a ulong 64
+  ob = mul b ulong 64
+  for i ulong 64
+    if ne get lam_bft_sha add oa i get lam_bft_sha add ob i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn lam_bft_run_4 fault_mode ulong to void
+  s = ulong 0
+  while lt s ulong 4 bound 4
+    rrc = lam_execpure_tmp
+    put lam_bft_rc s rrc
+    lam_compute_proof rrc
+    if and ge fault_mode ulong 1 eq s ulong 2
+      put lam_proof_hex 0 xor get lam_proof_hex 0 uchar 1
+    end
+    if and ge fault_mode ulong 2 eq s ulong 1
+      put lam_proof_hex 1 xor get lam_proof_hex 1 uchar 1
+    end
+    soff = mul s ulong 64
+    for k ulong 64
+      put lam_bft_sha add soff k get lam_proof_hex k
+    end
+    s = add s ulong 1
+  end
+end
+
+fn lam_bft_best_idx to ulong
+  best_cnt = ulong 0
+  best_idx = ulong 0
+  i = ulong 0
+  while lt i ulong 4 bound 4
+    c = ulong 0
+    j = ulong 0
+    while lt j ulong 4 bound 4
+      if lam_bft_sha_eq i j
+        c = add c ulong 1
+      end
+      j = add j ulong 1
+    end
+    if gt c best_cnt
+      best_cnt = c
+      best_idx = i
+    end
+    i = add i ulong 1
+  end
+  put lam_st MS_BFT_AGREE best_cnt
+  ret best_idx
+end
+
+fn lam_bft_quarantine best_idx ulong to void
+  q = ulong 0
+  while lt q ulong 4 bound 4
+    if not lam_bft_sha_eq q best_idx
+      put lam_st MS_BFT_QUAR q
+      bit = shl ulong 1 q
+      put lam_st MS_BFT_QMASK or get lam_st MS_BFT_QMASK bit
+    end
+    q = add q ulong 1
+  end
+end
+
+fn lam_bft_tally best_idx ulong to ulong
+  boff = mul best_idx ulong 64
+  for m ulong 64
+    b = get lam_bft_sha add boff m
+    put lam_bft_proof m b
+    put lam_proof_hex m b
+  end
+  put lam_st MS_LAST_RUN_RC get lam_bft_rc best_idx
+  agree = get lam_st MS_BFT_AGREE
+  if eq agree ulong 4
+    put lam_st MS_BFT_VERD ulong 1
+    put lam_st MS_BFT_PASS add get lam_st MS_BFT_PASS ulong 1
+    ret ulong 1
+  end
+  if eq agree ulong 3
+    put lam_st MS_BFT_VERD ulong 2
+    put lam_st MS_BFT_PASS add get lam_st MS_BFT_PASS ulong 1
+    put lam_st MS_BFT_HEAL add get lam_st MS_BFT_HEAL ulong 1
+    lam_bft_quarantine best_idx
+    ret ulong 2
+  end
+  put lam_st MS_BFT_VERD ulong 3
+  put lam_st MS_BFT_HALT add get lam_st MS_BFT_HALT ulong 1
+  put lam_st MS_BLOCKED add get lam_st MS_BLOCKED ulong 1
+  ret ulong 3
+end
+
+note Returns verdict: 1=QUORUM_4_4, 2=QUORUM_3_4_HEALED, 3=NO_QUORUM_HALT
+fn lam_invoke_bft fault_mode ulong to ulong
+  t0 = long monons
+  put lam_st MS_TOTAL add get lam_st MS_TOTAL ulong 1
+  put lam_st MS_BFT_RUNS add get lam_st MS_BFT_RUNS ulong 1
+  put lam_st MS_BFT_QUAR ulong 99
+  put lam_st MS_LAST_MEMO_HIT ulong 0
+  lam_compute_memo_key
+  lam_make_tmp_paths
+  crc = lam_compile_tmp
+  if ne crc ulong 0
+    lam_cleanup_tmp
+    put lam_st MS_BFT_VERD ulong 3
+    put lam_st MS_BFT_AGREE ulong 0
+    put lam_st MS_BFT_HALT add get lam_st MS_BFT_HALT ulong 1
+    put lam_st MS_BLOCKED add get lam_st MS_BLOCKED ulong 1
+    ret ulong 3
+  end
+  lam_bft_run_4 fault_mode
+  lam_cleanup_tmp
+  dt = sub long monons t0
+  if lt dt long 0
+    dt = long 0
+  end
+  us = div ulong dt ulong 1000
+  put lam_st MS_BFT_US us
+  put lam_st MS_LAST_TOT_US us
+  lam_lat_record us
+  best_idx = lam_bft_best_idx
+  ret lam_bft_tally best_idx
+end
+
+fn lam_invoke_bft_precompiled fault_mode ulong to ulong
+  t0 = long monons
+  put lam_st MS_TOTAL add get lam_st MS_TOTAL ulong 1
+  put lam_st MS_BFT_RUNS add get lam_st MS_BFT_RUNS ulong 1
+  put lam_st MS_BFT_QUAR ulong 99
+  put lam_st MS_LAST_MEMO_HIT ulong 0
+  put lam_st MS_LAST_COMP_RC ulong 0
+  put lam_st MS_LAST_COMP_US ulong 0
+  lam_compute_memo_key
+  lam_bft_run_4 fault_mode
+  dt = sub long monons t0
+  if lt dt long 0
+    dt = long 0
+  end
+  us = div ulong dt ulong 1000
+  put lam_st MS_BFT_US us
+  put lam_st MS_LAST_TOT_US us
+  lam_lat_record us
+  best_idx = lam_bft_best_idx
+  ret lam_bft_tally best_idx
+end

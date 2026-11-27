@@ -1,0 +1,315 @@
+note omega-lambda: om/lambda_bench.om
+note High-precision pure seeded OM-2 hardware microbenchmark on DGX Spark CPU 6.
+note Measures paired iterations (min/p50/p95/p99/max/mean in nanoseconds & microseconds) for:
+note   1. minimal_elf_bytes   (bare fn main returning 0 -> ~400 B static ELF)
+note   2. omega_lambda_cold   (omc compile + execpure Landlock/seccomp + stdin pipe + FIPS SHA-256 proof)
+note   3. omega_lambda_warm   (precompiled static ELF + fresh execpure sandbox + stdin pipe + SHA-256 proof)
+note   4. omega_lambda_memo   (OMEGA-MEMO SHA-256(src || 0x00 || stdin) verified cache hit + proof)
+note   5. omega_lambda_bft    (precompiled 3-of-4 BFT = 4x fresh execpure + 4x SHA-256 quorum)
+
+const BN_MAX_SAMP ulong 1024
+
+global bn_samp ulong 1024
+global bn_arg uchar 512
+global bn_min_bytes ulong 1
+global bn_fnv_bytes ulong 1
+
+text t_bn_min_src "fn main to int\nret 0\nend\n"
+note Standard H2H tenant workload: read stdin, compute FNV-1a-32 checksum, output 8 lowercase hex chars + LF
+text t_bn_fnv_src "om2\nglobal ibuf uchar 1024\nglobal obuf uchar 16\nfn hexd v uint to uchar\nif lt v uint 10\nret uchar add v uint 48\nend\nret uchar add v uint 87\nend\nfn main to int\ntot = ulong 0\nwhile lt tot ulong 1024 bound 64\nk = read int 0 ibuf tot sub ulong 1024 tot\nif le k long 0\nbreak\nend\ntot = add tot ulong k\nend\nh = uint 2166136261\ni = ulong 0\nwhile lt i tot bound 1024\nh = mul xor h uint get ibuf i uint 16777619\ni = add i ulong 1\nend\nfor j ulong 8\nsh = uint mul sub ulong 7 j ulong 4\nput obuf j hexd and shr h sh uint 15\nend\nput obuf 8 uchar 10\nx = write int 1 obuf ulong 0 ulong 9\nret int 0\nend\n"
+
+text t_bn_input "omega-lambda-h2h-benchmark-payload-2026"
+
+text t_bn_hdr "OMEGA_LAMBDA_BENCH cpu="
+text t_bn_melf " minimal_elf_bytes="
+text t_bn_felf " fnv_elf_bytes="
+text t_bn_out " stdout="
+text t_bn_proof " proof_sha256="
+text t_bn_rss " peak_rss_kb="
+text t_bn_nl "\n"
+
+text t_arm_cold "ARM omega_lambda_cold"
+text t_arm_warm "ARM omega_lambda_precompiled_execpure"
+text t_arm_memo "ARM omega_lambda_memo_hit"
+text t_arm_bft  "ARM omega_lambda_bft_3of4_precompiled"
+
+text t_k_n " n="
+text t_k_min " min_ns="
+text t_k_p50 " p50_ns="
+text t_k_p95 " p95_ns="
+text t_k_p99 " p99_ns="
+text t_k_max " max_ns="
+text t_k_avg " mean_ns="
+text t_err_msg "BENCH_FAIL\n"
+
+fn bn_w s view uchar * to void
+  x = write int 1 s ulong 0 len s
+end
+
+fn bn_u64 v ulong to void
+  buf = new uchar 24 0
+  p = ulong 24
+  n = v
+  if eq n ulong 0
+    put buf 23 uchar 48
+    x = write int 1 buf ulong 23 ulong 1
+    ret
+  end
+  while gt n ulong 0 bound 24
+    p = sub p ulong 1
+    put buf p uchar add ulong 48 rem n ulong 10
+    n = div n ulong 10
+  end
+  x = write int 1 buf p sub ulong 24 p
+end
+
+fn bn_sort n ulong to void
+  a = ulong 1
+  while lt a n bound 1024
+    key = get bn_samp a
+    b = a
+    while gt b ulong 0 bound 1024
+      prev = get bn_samp sub b ulong 1
+      if le prev key
+        break
+      end
+      put bn_samp b prev
+      b = sub b ulong 1
+    end
+    put bn_samp b key
+    a = add a ulong 1
+  end
+end
+
+fn bn_report name view uchar * n ulong to void
+  bn_sort n
+  sum = ulong 0
+  i = ulong 0
+  while lt i n bound 1024
+    sum = add sum get bn_samp i
+    i = add i ulong 1
+  end
+  mean = div sum n
+  p50 = get bn_samp div mul sub n ulong 1 ulong 50 ulong 100
+  p95 = get bn_samp div mul sub n ulong 1 ulong 95 ulong 100
+  p99 = get bn_samp div mul sub n ulong 1 ulong 99 ulong 100
+  bn_w name
+  bn_w t_k_n
+  bn_u64 n
+  bn_w t_k_min
+  bn_u64 get bn_samp 0
+  bn_w t_k_p50
+  bn_u64 p50
+  bn_w t_k_p95
+  bn_u64 p95
+  bn_w t_k_p99
+  bn_u64 p99
+  bn_w t_k_max
+  bn_u64 get bn_samp sub n ulong 1
+  bn_w t_k_avg
+  bn_u64 mean
+  bn_w t_bn_nl
+end
+
+fn bn_run_cold n ulong to bool
+  for w ulong 3
+    rc = lam_invoke false
+    if ne rc ulong 0
+      ret false
+    end
+  end
+  i = ulong 0
+  while lt i n bound 256
+    t0 = long monons
+    rc = lam_invoke false
+    dt = sub long monons t0
+    if ne rc ulong 0
+      ret false
+    end
+    if lt dt long 0
+      dt = long 0
+    end
+    put bn_samp i ulong dt
+    i = add i ulong 1
+  end
+  bn_report t_arm_cold n
+  ret true
+end
+
+fn bn_run_bft_loop n ulong to bool
+  for bw ulong 3
+    v = lam_invoke_bft_precompiled ulong 0
+    if ne v ulong 1
+      ret false
+    end
+  end
+  bi = ulong 0
+  while lt bi n bound 64
+    t0 = long monons
+    v = lam_invoke_bft_precompiled ulong 0
+    dt = sub long monons t0
+    if ne v ulong 1
+      ret false
+    end
+    if lt dt long 0
+      dt = long 0
+    end
+    put bn_samp bi ulong dt
+    bi = add bi ulong 1
+  end
+  bn_report t_arm_bft n
+  ret true
+end
+
+fn bn_run_warm n ulong to bool
+  lam_make_tmp_paths
+  crc = lam_compile_tmp
+  if ne crc ulong 0
+    lam_cleanup_tmp
+    ret false
+  end
+  put bn_fnv_bytes 0 get lam_st MS_LAST_BIN_B
+  for w ulong 5
+    rc = lam_invoke_precompiled
+    if ne rc ulong 0
+      lam_cleanup_tmp
+      ret false
+    end
+  end
+  i = ulong 0
+  while lt i n bound 512
+    t0 = long monons
+    rc = lam_invoke_precompiled
+    dt = sub long monons t0
+    if ne rc ulong 0
+      lam_cleanup_tmp
+      ret false
+    end
+    if lt dt long 0
+      dt = long 0
+    end
+    put bn_samp i ulong dt
+    i = add i ulong 1
+  end
+  bn_report t_arm_warm n
+  ok = bn_run_bft_loop ulong 25
+  lam_cleanup_tmp
+  ret ok
+end
+
+fn bn_run_memo n ulong to bool
+  note Prime OMEGA-MEMO cache with 1 cold call
+  rc0 = lam_invoke true
+  if ne rc0 ulong 0
+    ret false
+  end
+  for w ulong 10
+    rc = lam_invoke true
+    if or ne rc ulong 0 ne get lam_st MS_LAST_MEMO_HIT ulong 1
+      ret false
+    end
+  end
+  i = ulong 0
+  while lt i n bound 1024
+    t0 = long monons
+    rc = lam_invoke true
+    dt = sub long monons t0
+    if or ne rc ulong 0 ne get lam_st MS_LAST_MEMO_HIT ulong 1
+      ret false
+    end
+    if lt dt long 0
+      dt = long 0
+    end
+    put bn_samp i ulong dt
+    i = add i ulong 1
+  end
+  bn_report t_arm_memo n
+  ret true
+end
+
+fn bn_parse_u64 n ulong to ulong
+  val = ulong 0
+  i = ulong 0
+  while lt i n bound 32
+    c = get bn_arg i
+    if and ge c uchar 48 le c uchar 57
+      val = add mul val ulong 10 ulong sub c uchar 48
+    else
+      break
+    end
+    i = add i ulong 1
+  end
+  ret val
+end
+
+fn main to int
+  lam_init
+  tcpu = ulong 6
+  ac = argcnt
+  if gt ac long 1
+    k = argread 1 bn_arg ulong 0 ulong 64
+    if gt k long 0
+      tcpu = bn_parse_u64 ulong k
+    end
+  end
+  if gt ac long 2
+    k2 = argread 2 lam_omc ulong 0 ulong 511
+    if gt k2 long 0
+      put lam_omcl 0 ulong k2
+    end
+  end
+  lam_set_pin PIN_MODE_SINGLE tcpu ulong 1
+  pr = lam_pin_current
+
+  note Measure minimal static ELF size
+  lam_set_src t_bn_min_src len t_bn_min_src
+  put lam_inl 0 ulong 0
+  rcm = lam_invoke false
+  if ne rcm ulong 0
+    bn_w t_err_msg
+    ret int 1
+  end
+  put bn_min_bytes 0 get lam_st MS_LAST_BIN_B
+
+  note Set standard FNV-1a stdin tenant workload
+  lam_set_src t_bn_fnv_src len t_bn_fnv_src
+  lam_set_in t_bn_input len t_bn_input
+
+  if not bn_run_cold ulong 50
+    bn_w t_err_msg
+    ret int 2
+  end
+  if not bn_run_warm ulong 100
+    bn_w t_err_msg
+    ret int 3
+  end
+  if not bn_run_memo ulong 1000
+    bn_w t_err_msg
+    ret int 4
+  end
+
+  cn = cpunow
+  if lt cn long 0
+    cn = long 0
+  end
+  bn_w t_bn_hdr
+  bn_u64 ulong cn
+  bn_w t_bn_melf
+  bn_u64 get bn_min_bytes 0
+  bn_w t_bn_felf
+  bn_u64 get bn_fnv_bytes 0
+  bn_w t_bn_out
+  ol = get lam_routl 0
+  if gt ol ulong 0
+    if eq get lam_rout sub ol ulong 1 uchar 10
+      ol = sub ol ulong 1
+    end
+  end
+  x = write int 1 lam_rout ulong 0 ol
+  bn_w t_bn_proof
+  x = write int 1 lam_proof_hex ulong 0 ulong 64
+  bn_w t_bn_rss
+  bn_u64 lam_read_peak_rss_kb
+  bn_w t_bn_nl
+  ret int 0
+end
